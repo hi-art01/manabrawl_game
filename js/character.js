@@ -1238,6 +1238,15 @@ class Character {
                 lastY: this.y,
                 cast: 0,
                 castDir: 1,
+                recoil: 0,
+                recoilDir: 1,
+                roll: 0,
+                rollDir: 1,
+                turn: 0,
+                facing: this.facingDirection,
+                surge: 0,
+                surgeColor: '#facc15',
+                drop: 0,
                 flash: 0,
                 wobble: 0,
                 emit: {},
@@ -1324,22 +1333,35 @@ class Character {
                     fx.footstep(cx - Math.sign(this.vx) * w * 0.2, feet, -Math.sign(this.vx));
                 }
             } else {
-                const breathe = Math.sin(a.time * 2.6);
-                targetSy = 1 + breathe * 0.012;
-                targetSx = 1 - breathe * 0.008;
+                // Badly hurt fighters pant and hunch over.
+                const hurt = this.health < this.maxHealth * 0.25;
+                const breathe = Math.sin(a.time * (hurt ? 6.5 : 2.6));
+                targetSy = (hurt ? 0.975 : 1) + breathe * (hurt ? 0.024 : 0.014);
+                targetSx = 1 - breathe * 0.01;
+                if (hurt) targetLean = this.facingDirection * 0.07;
             }
         } else {
             const stretch = clamp(Math.abs(this.vy) * 0.0035, 0, 0.07);
             targetSy = 1 + stretch;
             targetSx = 1 - stretch * 0.6;
-            targetLean = clamp(this.vx * 0.01, -0.1, 0.1);
+            // Lean back while rising, then tip forward into the fall.
+            targetLean = clamp(this.vx * 0.01, -0.1, 0.1) + this.facingDirection * clamp(this.vy * 0.009, -0.13, 0.16);
+        }
+        if (this.facingDirection !== a.facing) {
+            a.facing = this.facingDirection;
+            a.turn = 1;
         }
         const blend = Math.min(1, dt * 14);
         a.sx += (targetSx - a.sx) * blend;
         a.sy += (targetSy - a.sy) * blend;
         a.lean += (targetLean - a.lean) * Math.min(1, dt * 10);
         a.offsetY += (targetOffset - a.offsetY) * Math.min(1, dt * 20);
-        a.cast = Math.max(0, a.cast - dt * 5.5);
+        a.cast = Math.max(0, a.cast - dt * 4.6);
+        a.recoil = Math.max(0, a.recoil - dt * 4.5);
+        a.roll = Math.max(0, a.roll - dt * 3.2);
+        a.turn = Math.max(0, a.turn - dt * 9);
+        a.surge = Math.max(0, a.surge - dt * 0.7);
+        if (a.roll > 0.15 && this.fxEmit(a, 'roll', 28, dt)) fx.afterimage(this, '#a5f3fc', 0.22, 0.35);
         a.flash = Math.max(0, a.flash - dt * 7);
         a.wobble = Math.max(0, a.wobble - dt * 4);
 
@@ -1485,12 +1507,22 @@ class Character {
             ctx.rotate(rot);
             ctx.translate(0, h / 2);
         } else {
-            const lunge = a.castDir * 7 * a.cast;
+            const lunge = a.castDir * 14 * a.cast + a.recoilDir * 9 * a.recoil;
             const jitter = a.flash > 0 ? Math.sin(t * 95) * 3.5 * a.flash : 0;
             const wobble = Math.sin(t * 40) * 0.06 * a.wobble;
-            ctx.translate(this.x + w / 2 + lunge + jitter, this.y + h + a.offsetY);
-            ctx.rotate(a.lean + a.castDir * a.cast * 0.05 + wobble);
-            ctx.scale(a.sx * (1 + a.cast * 0.04), a.sy * (1 - a.cast * 0.02));
+            ctx.translate(this.x + w / 2 + lunge + jitter, this.y + h + a.offsetY - a.drop);
+            if (a.roll > 0) {
+                // Dodges tuck into a full roll around the middle of the body.
+                const spin = 1 - a.roll * a.roll;
+                const tuck = 1 - Math.sin(Math.min(1, spin) * Math.PI) * 0.22;
+                ctx.translate(0, -h / 2);
+                ctx.rotate(a.rollDir * spin * Math.PI * 2);
+                ctx.scale(tuck, tuck);
+                ctx.translate(0, h / 2);
+            }
+            ctx.rotate(a.lean + a.castDir * a.cast * 0.13 + a.recoilDir * a.recoil * 0.2 + wobble);
+            const turn = 1 - Math.sin(a.turn * Math.PI) * 0.4;
+            ctx.scale(a.sx * (1 + a.cast * 0.09) * turn, a.sy * (1 - a.cast * 0.05 - a.recoil * 0.05));
         }
         if (FX.spriteNeedsFlip(this)) ctx.scale(-1, 1);
 

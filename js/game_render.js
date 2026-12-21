@@ -394,12 +394,16 @@ Game.install(class GameRender {
         } else if (this.screenShake > 0) {
             ctx.translate((Math.random() - 0.5) * this.screenShake, (Math.random() - 0.5) * this.screenShake);
         }
-        if (this.koSequence && this.koZoom > 1.001) {
-            const focus = this.worldToScreen(this.koSequence.focusX, this.koSequence.focusY);
+        const punch = this.fx?.punchState;
+        const zoom = this.koSequence ? this.koZoom : 1 + (punch?.amount || 0);
+        if (zoom > 1.001) {
+            const focus = this.koSequence
+                ? this.worldToScreen(this.koSequence.focusX, this.koSequence.focusY)
+                : this.worldToScreen(punch.x, punch.y);
             const zx = focus.x * 0.7 + this.viewWidth * 0.15;
             const zy = focus.y * 0.7 + this.viewHeight * 0.15;
             ctx.translate(zx, zy);
-            ctx.scale(this.koZoom, this.koZoom);
+            ctx.scale(zoom, zoom);
             ctx.translate(-zx, -zy);
         }
         if (this.fitToView) {
@@ -413,6 +417,7 @@ Game.install(class GameRender {
         this.drawFloor();
         this.drawPlatforms();
         this.drawInteractiveArena(ctx);
+        if (this.fx) this.fx.drawDecals(ctx);
         this.drawHazards();
 
         if (this.fx) {
@@ -424,10 +429,12 @@ Game.install(class GameRender {
             if (this.minions) this.minions.forEach(m => shadow(m, m.width || 40, m.height || 40, 0.3));
             this.potions.forEach(p => shadow(p, p.width, p.height, 0.25));
             this.ultimateOrbs.forEach(o => shadow(o, o.width, o.height, 0.25));
+            this.drawAuras(ctx);
         }
 
         this.drawLerped(ctx, this.player1, () => this.player1.draw(ctx));
         this.drawLerped(ctx, this.player2, () => this.player2.draw(ctx));
+        if (this.fx) this.drawRelicOrbs(ctx);
         this.projectiles.forEach(p => this.drawLerped(ctx, p, () => p.draw(ctx)));
         if (this.minions) this.minions.forEach(m => this.drawLerped(ctx, m, () => m.draw(ctx)));
         this.potions.forEach(p => this.drawLerped(ctx, p, () => p.draw(ctx)));
@@ -447,7 +454,10 @@ Game.install(class GameRender {
         ctx.restore();
 
         if (this.mapRenderer) this.mapRenderer.drawScreen(ctx);
-        if (this.fx) this.fx.drawScreen(ctx, this.viewWidth, this.viewHeight);
+        if (this.fx) {
+            this.drawStageScreen(ctx);
+            this.fx.drawScreen(ctx, this.viewWidth, this.viewHeight);
+        }
 
         if (this.mapName) {
             // Bottom-centre so it never sits under the round info overlay at the top.
@@ -664,7 +674,7 @@ Game.install(class GameRender {
         setText(roundDisplay, 'round', this.trainingMode ? 'Training' : `Round ${this.roundNumber}`);
         setText(gameSpeedDisplay, 'speed', `Speed: ${this.gameSpeedProfile.name || this.gameSpeed}`);
         setText(modifierDisplay, 'modifier', this.trainingMode ? 'No hazards or pickups' : `Modifier: ${this.modifier}${this.suddenDeathActive ? ' | Sudden Death!' : ''}`);
-        setText(modifierDetail, 'detail', this.trainingMode ? 'Press Esc for the move list and options.' : (modifierInfo ? modifierInfo.description : ''));
+        setText(modifierDetail, 'detail', this.trainingMode ? 'Press Esc for the move list and options.' : this.objectiveText() || (modifierInfo ? modifierInfo.description : ''));
         if (this.matchState && !this.trainingMode) {
             const target = this.matchState.targetWins ? ` (first to ${this.matchState.targetWins})` : '';
             setText(scoreDisplay, 'score', `${this.matchState.score.p1} - ${this.matchState.score.p2}${target}`);
@@ -693,7 +703,7 @@ Game.install(class GameRender {
             const combo = this.combo[tag];
             const parts = [];
             if (this.combatFeatures) parts.push(player.evadeCooldown > 0 ? `Dodge ${player.evadeCooldown.toFixed(1)}s` : 'Dodge ready');
-            if (combo.count > 1 && this.roundTimer - combo.last <= 1.2) parts.push(`${combo.count} HIT COMBO`);
+            if (!this.fx && combo.count > 1 && this.roundTimer - combo.last <= 1.2) parts.push(`${combo.count} HIT COMBO`);
             if (this.teams) {
                 const team = this.teams[tag];
                 if (team.members.filter(member => !member.out).length > 1) {

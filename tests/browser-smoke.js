@@ -179,8 +179,10 @@ async function verify() {
             await page.locator(`[data-mode="${mode}"]`).click();
             await page.locator('#start-btn').click();
             await page.evaluate(() => currentGame.roundOver('p1'));
+            if (mode === 'bossrush') await page.locator('#run-reward-options button').first().click();
             await page.locator('#shop-continue').click();
             assert.equal(await page.evaluate(() => matchState.run.stage), 2);
+
             await page.evaluate(() => currentGame.roundOver('p2'));
             await page.locator('#game-over-menu').click();
         }

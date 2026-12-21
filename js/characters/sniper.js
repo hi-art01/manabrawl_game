@@ -96,7 +96,7 @@ class Sniper extends Character {
             game.addProjectile(trail1);
 
             // Instant move
-            this.x += dir * dashDistance;
+            this.x = this.clampToArena(game, this.x + dir * dashDistance);
             this.dashCooldown = 1.0; // Slightly longer cooldown for power
 
             // Visual trail at NEW position

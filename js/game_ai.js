@@ -317,6 +317,18 @@ Game.install(class GameAI {
         return keys;
     }
 
+    // These attacks fly straight ahead, so hold them until the target is level. Rookies still waste shots.
+    holdUnalignedShots(ai, keys, className, yDist) {
+        if (this.p2IsNPC && ai.tag === 'p2' && this.npcLevel === 'Rookie') return;
+        if (yDist > -120 && yDist < 60) return;
+        const straight = {
+            Sniper: [1], Mage: [1], Aladdin: [1], CasterZero: [1], AssassinZero: [1], Killua: [1],
+            Priest: [2], Gojo: [2], Spearman: [1, 2], Lancer: [1, 2], Escanor: [1, 2],
+            Fighter: [1, 2], Archer: [1, 2], Gilgamesh: [1, 2], CasterStayNight: [1, 2]
+        }[className] || [];
+        straight.forEach(slot => { keys['attack' + slot] = false; });
+    }
+
     getIncomingProjectileThreat(ai) {
         return this.projectiles.find(projectile => {
             if (!projectile.active) return false;
@@ -360,7 +372,8 @@ Game.install(class GameAI {
         const className = this.getAIClassName(ai);
         if (className === 'Guardian' && ai.mana > 12) keys.attack1 = true;
         if (className === 'Assassin' && ai.mana >= 40) keys.attack2 = true;
-        if (className === 'Sniper' && ai.mana >= 15) keys.attack2 = true;
+        // Dashing at every bullet would never leave enough mana for a full-mana snipe.
+        if (className === 'Sniper' && ai.mana >= 15 && (ai.mana < 40 || ai.health < ai.maxHealth * 0.4)) keys.attack2 = true;
         if (ai.ultimateReady && ai.health < ai.maxHealth * 0.55) keys.ultimate = true;
         return true;
     }
@@ -385,7 +398,7 @@ Game.install(class GameAI {
             Gambler: ai.currentClass ? 260 : 310,
             Sniper: 560,
             Duelist: 360,
-            Gojo: 390,
+            Gojo: 240,
             Sukuna: 115,
             Killua: 250,
             Knuckle: 95,
@@ -446,7 +459,8 @@ Game.install(class GameAI {
         }
 
         if (target.y < ai.y - 105 && ai.grounded) keys.jump = true;
-        if (target.y > ai.y + 160 && absDist < 110) keys.down = true;
+        // Drop off high platforms instead of camping above the fight.
+        if (target.y > ai.y + 100) keys.down = true;
         if (target.y < ai.y - 130 && ai.grounded && absDist < 420) {
             const feet = ai.y + ai.height;
             const rise = ai.jumpForce * ai.jumpForce / (2 * this.gravityMultiplier);
@@ -560,12 +574,12 @@ Game.install(class GameAI {
         if ((className === 'Spearman' || className === 'Lancer') && ai.disarmed) {
             const thrownSpear = this.projectiles.find(p => p.isSpear && p.owner === ai.tag);
             if (thrownSpear) {
-                const spearDist = thrownSpear.x - ai.x;
-                if (Math.abs(spearDist) > 30) {
-                    if (spearDist > 0) keys.right = true;
-                    else keys.left = true;
-                }
+                // Overrides the spacing keys above: holding both directions would walk away from the spear.
+                const spearDist = thrownSpear.x + thrownSpear.width / 2 - (ai.x + ai.width / 2);
+                keys.left = spearDist < -15;
+                keys.right = spearDist > 15;
                 if (thrownSpear.y < ai.y - 50) keys.jump = true;
+                else if (thrownSpear.y > ai.y + ai.height + 20) keys.down = true;
                 return this.applyAILevelActionFilter(ai, keys);
             }
         }
@@ -678,6 +692,7 @@ Game.install(class GameAI {
         }
 
         this.applyAILevelPressure(ai, target, keys, className, combatAbsDist, desiredRange, isFacingTarget);
+        this.holdUnalignedShots(ai, keys, className, yDist);
         // Stop a retreat for the firing frame so the projectile actually faces the target.
         if (isRanged && (keys.attack1 || keys.attack2) && Math.abs(yDist) < 140 && isFacingTarget) {
             if (combatDist > 0) keys.left = false;

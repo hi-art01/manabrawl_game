@@ -247,6 +247,7 @@
             this.maxParticles = 900;
             this.keepRatio = 1;
             this.dustColor = 'rgb(214, 205, 186)';
+            this.initStage?.();
             this.applySettings();
             FX.active = this;
             FX.now = 0;
@@ -340,6 +341,7 @@
             this.banners.forEach(banner => { banner.t += uiDt; });
             this.banners = this.banners.filter(banner => banner.t < banner.delay + banner.duration);
 
+            this.updateStage?.(dt, uiDt);
             this.flash.alpha = Math.max(0, this.flash.alpha - uiDt * this.flash.decay);
             this.shakeAmount = Math.max(0, this.shakeAmount - uiDt * (9 + this.shakeAmount * 5));
         }
@@ -619,6 +621,7 @@
 
         explosion(x, y, radius = 60, color = '#fb923c', opts = {}) {
             const c = vivid(color);
+            this.game?.scarGround?.(x, y + radius * 0.5, radius * 1.1, c);
             this.glow(x, y, radius * 2.2, c, 0.22, { hot: true, size2: radius * 0.6, priority: true });
             this.ring(x, y, radius * 0.25, radius * 1.7, '#fff7ed', 0.38, { width: 5, priority: true });
             for (let i = 0; i < 10; i++) {

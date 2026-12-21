@@ -1719,12 +1719,14 @@ class Lancer extends Character {
                 this.vy += 0.45;
                 const floorY = gameRef ? (gameRef.floorY || 700) : 700;
                 const worldW = gameRef ? (gameRef.width || 1200) : 1200;
-                if (this.y + this.height >= floorY || this.x < 0 || this.x > worldW - this.width) {
+                const landed = this.y + this.height >= floorY;
+                // A wall ends the throw, but the spear keeps falling so it can always be reached.
+                if (landed || this.x < 0 || this.x > worldW - this.width) {
                     this.x = Math.max(0, Math.min(worldW - 40, this.x));
                     this.y = Math.min(floorY - 40, this.y);
                     this.vx = 0;
-                    this.vy = 0;
-                    this.stopped = true;
+                    if (landed) this.vy = 0;
+                    this.stopped = landed;
                     this.isPickup = true;
                     this.damage = 0;
                     this.width = 40;

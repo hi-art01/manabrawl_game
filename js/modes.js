@@ -3,22 +3,41 @@ const Modes = {
     definitions: [
         ['quick', 'Quick Fight', 'One round with the fighters and arena you choose.'],
         ['training', 'Training', 'Practice moves, combos, dodges and hitboxes with a dummy.'],
-        ['party', 'Party Draft', 'Draft talents and buy upgrades between rounds.'],
-        ['roguelike', 'Roguelike', 'Three lives, ten opponents and a new power after every win.'],
-        ['bossrush', 'Boss Rush', 'Five bosses with phase changes and limited recovery.'],
-        ['survival', 'Survival', 'Endless waves with increasingly demanding opponents.'],
+        ['party', 'Party Draft', 'Draft talents, buy upgrades and survive surprise arena twists.'],
+        ['roguelike', 'Roguelike', 'Three lives, ten stages with elites and bosses, and a new power after every win.'],
+        ['bossrush', 'Boss Rush', 'Five bosses in their home arenas. Pick a reward after each one.'],
+        ['survival', 'Survival', 'Endless waves across changing arenas, with a boss every fifth wave.'],
         ['tag', 'Tag Team', 'Teams of three. Hold Down and both abilities to tag in a reserve.'],
         ['tournament', 'Tournament', 'A four-fighter elimination bracket for friends or CPU opponents.'],
-        ['daily', 'Daily Challenge', 'A fixed challenge changes each day.'],
+        ['daily', 'Daily Challenge', 'A new matchup, arena, twist and goal every day.'],
         ['online', 'Online Private Room', 'Connect with a friend and fight over a private peer-to-peer room.']
     ],
     relics: [
-        { id: 'echo', name: 'Echo Prism', description: 'A moving attack creates an extra echo every four seconds.' },
-        { id: 'nova', name: 'Starforge', description: 'Each ultimate unleashes an additional radial burst.' },
-        { id: 'flow', name: 'Flow Crystal', description: 'Dodging restores 12 mana.' },
-        { id: 'aegis', name: 'Aegis Heart', description: 'An ultimate grants brief immunity.' },
-        { id: 'vampire', name: 'Blood Rune', description: 'Recover 12% of damage you deal as health.' }
+        { id: 'echo', color: '#c084fc', name: 'Echo Prism', description: 'A moving attack creates an extra echo every four seconds.' },
+        { id: 'nova', color: '#fde68a', name: 'Starforge', description: 'Each ultimate unleashes an additional radial burst.' },
+        { id: 'flow', color: '#38bdf8', name: 'Flow Crystal', description: 'Dodging restores 12 mana.' },
+        { id: 'aegis', color: '#e0f2fe', name: 'Aegis Heart', description: 'An ultimate grants brief immunity.' },
+        { id: 'vampire', color: '#ef4444', name: 'Blood Rune', description: 'Recover 12% of damage you deal as health.' },
+        { id: 'storm', color: '#facc15', name: 'Storm Caller', description: 'Every third hit of a combo calls down lightning for 14 damage.' },
+        { id: 'phoenix', color: '#fb923c', name: 'Phoenix Feather', description: 'Once per fight, survive a knockout and rise with 35% health.' },
+        { id: 'frost', color: '#67e8f9', name: 'Frost Sigil', description: 'Dodging near an enemy halves their speed for 2 seconds.' },
+        { id: 'thorns', color: '#4ade80', name: 'Thorn Crown', description: 'Enemies take back 25% of the damage they deal to you.' },
+        { id: 'overflow', color: '#e879f9', name: 'Mana Overflow', description: 'While your mana is full, recover 3 health per second.' }
     ],
+    boons: [
+        { id: 'mend', color: '#4ade80', name: 'Field Medic', description: 'Recover an extra 35% health before the next fight.' },
+        { id: 'charge', color: '#facc15', name: 'Battle Focus', description: 'Start the next fight with your ultimate ready.' }
+    ],
+    objectives: [
+        { text: 'Win within 45 seconds', met: data => data.duration <= 45, live: game => game.roundTimer <= 45 ? `${Math.ceil(45 - game.roundTimer)}s left` : 'Missed' },
+        { text: 'Win with at least 50% health', met: (data, player) => player.health >= player.maxHealth * 0.5, live: game => `${Math.round(Math.max(0, game.player1.health / game.player1.maxHealth) * 100)}%` },
+        { text: 'Win after landing a 3-hit combo', met: data => (data.stats?.p1?.bestCombo || 0) >= 3, live: game => `Best ${game.roundStats.p1.bestCombo || 0}/3` },
+        { text: 'Win after using an ultimate', met: data => (data.stats?.p1?.ultimates || 0) >= 1, live: game => game.roundStats.p1.ultimates ? 'Done' : 'Not yet' },
+        { text: 'Win after dodging 4 times', met: data => (data.stats?.p1?.dodges || 0) >= 4, live: game => `${Math.min(4, game.roundStats.p1.dodges || 0)}/4` },
+        { text: 'Win without being hit by a hazard', met: data => !(data.stats?.p1?.hazardsTaken > 0), live: game => game.roundStats.p1.hazardsTaken > 0 ? 'Missed' : 'On track' }
+    ],
+    relicColor(id) { return this.relics.find(relic => relic.id === id)?.color || '#ffffff'; },
+    objective(text) { return this.objectives.find(goal => goal.text === text); },
     modeDetails: {
         quick: ['Local or CPU', 'One round', 'Fighter'],
         party: ['Local or CPU', 'Talent draft', 'Gambler'],
@@ -82,7 +101,8 @@ const Modes = {
             if (!record) continue;
             const best = Progression.data.records[id] || 0;
             const daily = id === 'daily' ? Progression.data.daily[this.daily().recordKey] : null;
-            const text = id === 'daily' ? (daily?.completed ? 'Today’s challenge cleared' : 'Today’s challenge available') :
+            const streak = Progression.dailyStreak();
+            const text = id === 'daily' ? (daily?.completed ? 'Today’s challenge cleared' : 'Today’s challenge available') + (streak > 1 ? ` · ${streak}-day streak` : '') :
                 best ? (id === 'tournament' ? 'Champion' : `Personal best: ${best}${id === 'survival' ? ' waves' : ' cleared'}`) : '';
             record.textContent = text;
             record.hidden = !text;
@@ -106,13 +126,50 @@ const Modes = {
         const p1 = pick(pool);
         const p2 = pick(pool.filter(key => key !== p1));
         const map = pick(MapLayouts).name;
-        const objective = pick(['Win within 45 seconds', 'Win with at least 50% health', 'Win after landing a 3-hit combo']);
-        return { day, p1, p2, map, objective, recordKey: includeCrossover ? day : day + ':core' };
+        const objective = pick(this.objectives).text;
+        const modifier = pick(window.ModifierPool);
+        return { day, p1, p2, map, objective, modifier, recordKey: includeCrossover ? day : day + ':core' };
     },
     bossRoute() {
         const pool = this.pool();
         const candidates = ['Guardian', 'GravityMage', 'Sniper', 'Mahoraga', 'Sukuna', 'Duelist'].filter(key => pool.includes(key));
         return [...candidates, ...pool.filter(key => !candidates.includes(key))].slice(0, 5);
+    },
+    // Each stage keeps its arena and twist, so retries and the route map always match.
+    stagePlan(mode, stage, run) {
+        run.plans ||= [];
+        while (run.plans.length < stage) run.plans.push(this.planStage(mode, run.plans.length + 1, run));
+        return run.plans[stage - 1];
+    },
+    planStage(mode, stage, run) {
+        const pick = list => list[Math.floor(Math.random() * list.length)];
+        const previous = run.plans?.at(-1)?.map;
+        const map = pick(MapLayouts.map(layout => layout.name).filter(name => name !== previous));
+        if (mode === 'bossrush') {
+            const home = window.StoryBossRules[run.bosses[stage - 1]];
+            return { type: 'boss', map: home?.map || map, modifier: home?.modifier || 'None' };
+        }
+        const type = stage % 5 === 0 ? 'boss' : mode === 'roguelike' && (stage === 3 || stage === 7) ? 'elite' : 'normal';
+        const twisted = type !== 'normal' || (mode === 'survival' && stage % 3 === 0);
+        return { type, map, modifier: twisted ? pick(window.ModifierPool.filter(name => name !== 'None')) : 'None' };
+    },
+    planText(plan) { return plan.map + (plan.modifier && plan.modifier !== 'None' ? ' · ' + plan.modifier : ''); },
+    // Titles for the versus splash and the round banner.
+    intro(state) {
+        const run = state.run;
+        if (state.trainingMode) return null;
+        switch (state.mode) {
+            case 'roguelike': {
+                const type = this.stagePlan('roguelike', run.stage, run).type;
+                return { title: `${type === 'normal' ? '' : type.toUpperCase() + ' '}STAGE ${run.stage}`, note: `${run.lives} ${run.lives === 1 ? 'life' : 'lives'} left`, splash: true };
+            }
+            case 'bossrush': return { title: `BOSS ${run.stage} OF ${run.bosses.length}`, splash: true };
+            case 'survival': return { title: `${this.stagePlan('survival', run.stage, run).type === 'boss' ? 'BOSS ' : ''}WAVE ${run.stage}`, splash: true };
+            case 'tournament': return { title: run.stage === (run.cpu ? 2 : 3) ? 'GRAND FINAL' : 'SEMIFINAL', splash: true };
+            case 'daily': return { title: 'DAILY CHALLENGE', note: run.daily.objective, splash: true };
+            case 'quick': return { title: 'QUICK FIGHT', splash: true };
+            default: return { title: state.mode === 'tag' && state.round === 1 ? 'TAG TEAM BATTLE' : `ROUND ${state.round}`, splash: state.round === 1 };
+        }
     },
     opponentRoute(first, fighter, count) {
         const route = first ? [first] : [];
@@ -123,7 +180,7 @@ const Modes = {
         }
         return route;
     },
-    fighterTile(key, label, state = '') {
+    fighterTile(key, label, state = '', detail = '') {
         const tile = document.createElement('div');
         tile.className = 'route-fighter' + (state ? ' ' + state : '');
         const image = document.createElement('img');
@@ -135,6 +192,12 @@ const Modes = {
         const name = document.createElement('strong');
         name.textContent = Roster.displayName(key);
         copy.append(caption, name);
+        if (detail) {
+            const info = document.createElement('small');
+            info.className = 'route-detail';
+            info.textContent = detail;
+            copy.append(info);
+        }
         tile.append(image, copy);
         return tile;
     },
@@ -159,6 +222,27 @@ const Modes = {
                 label.append(select);
                 panel.append(label);
             }
+            this.setupButton(panel, mode === 'tag' ? 'Random teams' : 'Random bracket', () => {
+                const keys = this.shuffledPool();
+                selectCharacterForPlayer('p1', keys[0]);
+                selectCharacterForPlayer('p2', keys[1]);
+                panel.querySelectorAll('select').forEach((select, index) => { select.value = keys[index + 2]; });
+            });
+        }
+        if (mode === 'roguelike' || mode === 'bossrush' || mode === 'survival') {
+            // A pick left over from another mode shouldn't silently pin the whole run to one arena.
+            document.querySelector('.map-btn[data-map="Random"]').click();
+            document.querySelector('.modifier-btn[data-modifier="Random"]').click();
+        }
+        if (mode === 'quick') {
+            this.setupButton(
+panel, 'Surprise me', () => {
+                const keys = this.shuffledPool();
+                selectCharacterForPlayer('p1', keys[0]);
+                selectCharacterForPlayer('p2', keys[1]);
+                const maps = [...document.querySelectorAll('.map-btn:not([data-map="Random"])')];
+                maps[Math.floor(Math.random() * maps.length)].click();
+            });
         }
         this.dailySetup = null;
         if (mode === 'bossrush' || mode === 'survival') {
@@ -166,6 +250,9 @@ const Modes = {
             route.className = 'run-route';
             const keys = mode === 'bossrush' ? this.bossRoute() : [p2Selected || this.randomFighter(p1Selected)];
             keys.forEach((key, index) => route.append(this.fighterTile(key, mode === 'bossrush' ? `Boss ${index + 1}` : 'Opening wave')));
+            const note = document.createElement('p');
+            note.textContent = 'Leave the arena and modifier on Random and every stage brings its own.';
+            panel.append(note);
             panel.append(route);
             selectCharacterForPlayer('p2', keys[0]);
         }
@@ -177,7 +264,7 @@ const Modes = {
             goal.textContent = daily.objective;
             const record = Progression.data.daily[daily.recordKey];
             const info = document.createElement('p');
-            info.textContent = `${daily.day} · ${daily.map} · ${record?.completed ? 'Cleared' : 'Incomplete'}${record?.bestTime != null ? ` · Best ${Math.floor(record.bestTime)}s` : ''}`;
+            info.textContent = `${daily.day} · ${this.planText(daily)} · ${record?.completed ? 'Cleared' : 'Incomplete'}${record?.bestTime != null ? ` · Best ${Math.floor(record.bestTime)}s` : ''}`;
             const versus = document.createElement('div');
             versus.className = 'run-route';
             versus.append(this.fighterTile(daily.p1, 'You', 'current'), this.fighterTile(daily.p2, 'Opponent'));
@@ -187,18 +274,37 @@ const Modes = {
             selectCharacterForPlayer('p2', daily.p2);
         }
     },
+    setupButton(panel, text, onClick) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'menu-button setup-shuffle';
+        button.textContent = text;
+        button.addEventListener('click', onClick);
+        panel.append(button);
+    },
+    shuffledPool() {
+        const keys = this.pool().slice();
+        for (let i = keys.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [keys[i], keys[j]] = [keys[j], keys[i]];
+        }
+        return keys;
+    },
     createRun(mode) {
         const extra = [...document.querySelectorAll('.mode-fighter-select')].map(select => select.value);
         if (mode === 'tag') return { teams: { p1: [p1Selected, ...extra.slice(0, 2)], p2: [p2Selected, ...extra.slice(2)] } };
         if (!this.isRun(mode)) return null;
-        const run = { stage: 1, cleared: 0, lives: 3, relics: [], health: null, opponent: p2Selected, fighter: p1Selected };
+        const run = { stage: 1, cleared: 0, lives: 3, relics: [], health: null, opponent: p2Selected, fighter: p1Selected,
+            arena: selectedMap, twist: selectedModifier, charged: false };
         if (mode === 'bossrush') {
             run.bosses = this.bossRoute();
             run.opponent = run.bosses[0];
+            this.stagePlan(mode, run.bosses.length, run);
         }
         if (mode === 'roguelike') {
             run.route = this.opponentRoute(p2Selected, p1Selected, 10);
             run.opponent = run.route[0];
+            this.stagePlan(mode, run.route.length, run);
         }
         if (mode === 'daily') run.daily = this.dailySetup || this.daily();
         if (mode === 'tournament') {
@@ -228,18 +334,41 @@ const Modes = {
     configureRound(state) {
         const run = state.run;
         if (!run || state.mode === 'tag') return {};
-        if (state.mode === 'daily') return { map: run.daily.map, modifier: 'None', npcLevel: 'Adept' };
+        if (state.mode === 'daily') return { map: run.daily.map, modifier: run.daily.modifier, npcLevel: 'Adept', objective: this.objective(run.daily.objective) };
         if (state.mode === 'tournament') {
             return { npcLevel: run.cpu ? (run.stage === 1 ? 'Adept' : 'Veteran') : state.npcLevel };
         }
-        const level = run.stage >= 7 ? 'Nightmare' : run.stage >= 4 ? 'Veteran' : 'Adept';
+        const plan = this.stagePlan(state.mode, run.stage, run);
+        const level = run.stage >= 7 ? 'Nightmare' : run.stage >= 4 || plan.type === 'elite' ? 'Veteran' : 'Adept';
+        const chosen = value => value && value !== 'Random';
         return {
+            // An arena or modifier picked on the setup screen still wins over the planned one.
+            map: chosen(run.arena) ? run.arena : plan.map,
+            modifier: chosen(run.twist) ? run.twist : plan.modifier,
             npcLevel: level,
-            bossPhase: state.mode === 'bossrush' || (state.mode === 'roguelike' && run.stage % 5 === 0),
+            bossPhase: plan.type === 'boss',
             enemyStocks: state.mode === 'survival' ? Math.min(4, 1 + Math.floor((run.stage - 1) / 3)) : undefined
         };
     },
-    offers(run, state) {
+    // Boss Rush and Survival hand out relics and one-fight boons instead of talents.
+    runOffers(run) {
+        const relics = this.relics.filter(relic => !run.relics.includes(relic.id));
+        const offers = [];
+        while (offers.length < 2 && relics.length) offers.push({ ...relics.splice(Math.floor(Math.random() * relics.length), 1)[0], kind: 'relic' });
+        const boons = this.boons.filter(boon => boon.id !== 'mend' || (run.health ?? 1) < 1);
+        while (offers.length < 3 && boons.length) offers.push({ ...boons.splice(Math.floor(Math.random() * boons.length), 1)[0], kind: 'boon' });
+        return offers;
+    },
+    applyReward(state) {
+        const reward = state.pendingReward;
+        if (!reward || !state.run) return;
+        if (reward.kind === 'relic') state.run.relics.push(reward.id);
+        else if (reward.kind === 'talent') state.talents.p1.push(reward.id);
+        else if (reward.id === 'mend') state.run.health = Math.min(1, (state.run.health ?? 1) + 0.35);
+        else if (reward.id === 'charge') state.run.charged = true;
+        state.pendingReward = null;
+    },
+    offers(run, state, count = 3) {
         const pool = this.relics.filter(relic => !run.relics.includes(relic.id)).map(relic => ({ ...relic, kind: 'relic' }));
         for (const talent of window.TalentDefinitions || []) {
             if (!state.talents.p1.includes(talent.id)) pool.push({ id: talent.id, name: talent.name, description: talent.description, kind: 'talent' });
@@ -247,9 +376,9 @@ const Modes = {
         // Always include an ability evolution when one is available.
         const result = [];
         const relic = pool.filter(item => item.kind === 'relic');
-        if (relic.length) result.push(relic.splice(Math.floor(Math.random() * relic.length), 1)[0]);
+        for (let i = 0; i < (count > 3 ? 2 : 1) && relic.length; i++) result.push(relic.splice(Math.floor(Math.random() * relic.length), 1)[0]);
         const remainder = pool.filter(item => !result.some(pick => pick.id === item.id));
-        while (result.length < 3 && remainder.length) result.push(remainder.splice(Math.floor(Math.random() * remainder.length), 1)[0]);
+        while (result.length < count && remainder.length) result.push(remainder.splice(Math.floor(Math.random() * remainder.length), 1)[0]);
         return result;
     },
     renderRunProgress(container, state, complete = false) {
@@ -302,7 +431,11 @@ const Modes = {
             const stage = total ? index + 1 : run.stage;
             const status = stage <= run.cleared ? 'cleared' : stage === run.stage && !complete ? 'current' : '';
             const label = stage <= run.cleared ? '✓ Stage ' + stage : 'Stage ' + stage;
-            route.append(this.fighterTile(key, label, status));
+            const plan = run.plans?.[stage - 1];
+            const type = plan?.type === 'elite' ? ' · Elite' : plan?.type === 'boss' && state.mode !== 'bossrush' ? ' · Boss' : '';
+            const tile = this.fighterTile(key, label + type, status, plan && run.arena === 'Random' ? this.planText(plan) : '');
+            if (type) tile.classList.add('stage-' + plan.type);
+            route.append(tile);
         });
         container.append(route);
         const powers = [...run.relics.map(id => this.relics.find(relic => relic.id === id)?.name),
@@ -334,9 +467,11 @@ const Modes = {
         this.renderRunProgress(document.getElementById('run-progress'), matchState);
         for (const offer of offers) {
             const button = document.createElement('button');
-            button.className = 'mode-card';
+            button.className = 'mode-card reward-card reward-' + offer.kind;
+            button.style.setProperty('--glow', offer.color || '#7dd3fc');
+            button.style.setProperty('--order', rewards.children.length);
             button.setAttribute('aria-pressed', 'false');
-            button.innerHTML = `<small class="reward-rarity">${offer.kind === 'relic' ? 'Legendary relic' : 'Talent'}</small><strong>${offer.name}</strong><p>${offer.description}</p>`;
+            button.innerHTML = `<small class="reward-rarity">${offer.kind === 'relic' ? 'Legendary relic' : offer.kind === 'boon' ? 'Next fight only' : 'Talent'}</small><strong>${offer.name}</strong><p>${offer.description}</p>`;
             button.addEventListener('click', () => {
                 matchState.pendingReward = offer;
                 rewards.querySelectorAll('button').forEach(card => {
@@ -359,11 +494,11 @@ const Modes = {
         const run = state.run;
         if (!this.isRun(state.mode)) return false;
         const mode = state.mode;
+        if (winner !== 'draw') run.charged = false;
         if (winner === 'draw') { this.showRound('Draw. Retry this stage.'); return true; }
         if (mode === 'daily') {
             const won = winner === 'p1';
-            const goal = run.daily.objective;
-            const met = won && (goal === 'Win within 45 seconds' ? data.duration <= 45 : goal === 'Win with at least 50% health' ? currentGame.player1.health >= currentGame.player1.maxHealth * 0.5 : (data.stats?.p1?.bestCombo || 0) >= 3);
+            const met = won && !!this.objective(run.daily.objective)?.met(data, currentGame.player1);
             const key = run.daily.recordKey || run.daily.day;
             const previous = Progression.data.daily[key] || {};
             Progression.data.daily[key] = { completed: !!(previous.completed || met), bestTime: won ? Math.min(previous.bestTime ?? Infinity, data.duration || 0) : previous.bestTime };
@@ -383,6 +518,8 @@ const Modes = {
             }
             run.winners.push(entrant);
             if (run.cpu && run.stage === 1) {
+                const beaten = run.otherFinalist === 2 ? 3 : 2;
+                run.results.push(`${Roster.displayName(run.entrants[run.otherFinalist])} beats ${Roster.displayName(run.entrants[beaten])}`);
                 run.advancers = [entrant, run.otherFinalist];
                 run.bracket[1] = [entrant, run.otherFinalist];
             } else if (!run.cpu && run.stage === 2) {
@@ -417,8 +554,12 @@ const Modes = {
             run.health = Math.min(1, currentGame.player1.health / currentGame.player1.maxHealth + 0.25);
         }
         run.opponent = mode === 'bossrush' ? run.bosses[run.stage - 1] : mode === 'roguelike' ? run.route[run.stage - 1] : this.randomFighter(run.opponent);
-        const offers = mode === 'roguelike' ? this.offers(run, state) : [];
-        this.showRound(`Stage ${run.cleared} cleared. Next: ${Roster.displayName(run.opponent)}.${offers.length ? ' Choose one upgrade.' : ''}`, offers);
+        const cleared = this.stagePlan(mode, run.cleared, run);
+        this.stagePlan(mode, run.stage, run);
+        const offers = mode === 'roguelike' ? this.offers(run, state, cleared.type === 'normal' ? 3 : 4)
+            : mode === 'bossrush' || run.cleared % 3 === 0 ? this.runOffers(run) : [];
+        this.showRound(`${mode === 'survival' ? 'Wave' : mode === 'bossrush' ? 'Boss' : 'Stage'} ${run.cleared} cleared.
+ Next: ${Roster.displayName(run.opponent)}.${offers.length ? ' Choose one upgrade.' : ''}`, offers);
         return true;
     }
 };

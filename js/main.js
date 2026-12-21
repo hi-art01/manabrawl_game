@@ -610,6 +610,9 @@ function launchRound() {
         enemyStocks: modeRule.enemyStocks,
         teams: matchState.run?.teams,
         relics: matchState.run?.relics,
+        intro: Modes.intro(matchState),
+        objective: modeRule.objective,
+        partyEvents: matchState.mode === 'party',
         timeLimit: matchState.timeLimit,
         combatFeatures: true,
         captureHighlights: !matchState.trainingMode,
@@ -621,6 +624,7 @@ function launchRound() {
         onRoundEnd: handleRoundEnd
     });
     if (matchState.run?.health != null) currentGame.player1.health = Math.max(1, currentGame.player1.maxHealth * matchState.run.health);
+    if (matchState.run?.charged) currentGame.player1.gainUltimateCharge(currentGame.player1.ultimateRequirement || 100);
     if (matchState.mode === 'online') Online.attachGame(currentGame);
     Menus.setGame(currentGame);
     Game.activeTraining = matchState.trainingMode ? currentGame : null;
@@ -1047,12 +1051,8 @@ function buyUpgrade(playerTag, upgrade) {
 
 function continueAfterShop() {
     if (!matchState || document.getElementById('shop-continue').disabled) return;
-    const reward = matchState.pendingReward;
-    if (reward && matchState.mode === 'roguelike') {
-        if (reward.kind === 'relic') matchState.run.relics.push(reward.id);
-        else matchState.talents.p1.push(reward.id);
-        matchState.pendingReward = null;
-    }
+    Modes.applyReward(matchState);
+
     document.getElementById('shop-screen').style.display = 'none';
     if (matchState?.storyMode) {
         if (!canSelectStoryBoss(storySelectedOpponent)) selectStoryOpponent(matchState.storyOpponent || p2Selected);

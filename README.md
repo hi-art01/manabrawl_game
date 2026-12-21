@@ -5,10 +5,12 @@ Open `index.html` in a browser to play. Standard Play supports best-of-three, be
 ### Other Modes
 
 - Quick Fight and Training with a configurable dummy, hitbox display and practice goals.
-- Party Draft with talents and the round shop.
-- Roguelike with three lives, ten stages and randomized talent or relic rewards.
-- Boss Rush, Survival, and Daily Challenge.
-- Tag Team with three fighters per side and a four-fighter Tournament bracket.
+- Party Draft with talents, the round shop and surprise arena twists mid-fight.
+- Roguelike with three lives and ten stages, including elites and bosses, and talent or relic rewards after every win.
+- Boss Rush: five bosses in their home arenas, with a reward after each one.
+- Survival: changing arenas, a boss every fifth wave and a reward every third.
+- Daily Challenge: a new matchup, arena, modifier and goal each day, with streaks.
+- Tag Team with three fighters per side, where tagging in pushes a nearby enemy back, and a four-fighter Tournament bracket.
 - Online Private Room with direct browser-to-browser controls and arena streaming.
 
 Achievements and fighter mastery are saved in your browser. Mastery levels unlock cosmetic tints. Challenge results show the route, earned powers, and remaining lives. Tag Team displays the active fighter and reserve health, and match highlights can be paused, scrubbed, and played at different speeds.
@@ -39,6 +41,7 @@ The guest uses Player 1 controls on their own device. Rooms use WebRTC direct co
 
 - `npm run build` refreshes asset URLs with content-based version numbers. Run this after editing JavaScript or CSS, before publishing.
 - `npm test` runs gameplay regression tests using Node.js.
+- `npm run simulate` plays every fighter against every other with AI on both sides, then lists win rates and any crashes. Use it after changing abilities or AI. Fighters that rely on single aimed shots (such as Sniper) score lower here than in human hands.
 - `npm run check` verifies that the asset versions are up to date.
 - Run `npm install` and `npx playwright install chromium` once, then `npm run test:browser` to run the headless browser smoke test. Set `MANABRAWL_TEST_ONLINE=1` in the environment to include a two-browser WebRTC room test.
 

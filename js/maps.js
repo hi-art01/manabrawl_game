@@ -171,6 +171,9 @@ const MapLayouts = [
         name: 'Riftway', theme: 'Celestial Tower',
         description: 'Linked portals let fighters travel between the lower and upper sides of the arena.',
         interaction: { portals: [{ x: 160, y: 625 }, { x: 1120, y: 300 }] },
+        // Clear of the left portal, which would otherwise swallow player 1 at the bell.
+        spawns: { p1: 290, p2: 900 },
+
         platforms: [
             { x: 990, y: 380, w: 260, h: 20 },
             { x: 90, y: 470, w: 210, h: 20 },

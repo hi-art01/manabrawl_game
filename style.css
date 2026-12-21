@@ -1686,3 +1686,47 @@ body.in-match { justify-content: center; padding: 0; min-height: 100dvh; }
     .tournament-bracket { gap: 7px; }
     .run-route { grid-template-columns: repeat(auto-fit, minmax(115px, 1fr)); }
 }
+
+/* Mode cards, stage routes, reward cards and the versus intro. */
+#ui-layer { transition: opacity .25s; }
+.intro-playing #ui-layer { opacity: 0; }
+
+.mode-tile { --mode: #7dd3fc; position: relative; overflow: hidden; transition: transform .18s, box-shadow .18s, border-color .18s, background .18s; }
+.mode-tile[data-mode="party"] { --mode: #f472b6; }
+.mode-tile[data-mode="tag"] { --mode: #4ade80; }
+.mode-tile[data-mode="tournament"], .mode-tile[data-mode="daily"] { --mode: #facc15; }
+.mode-tile[data-mode="roguelike"] { --mode: #c084fc; }
+.mode-tile[data-mode="bossrush"] { --mode: #fb7185; }
+.mode-tile[data-mode="survival"] { --mode: #fb923c; }
+.mode-group .mode-library .mode-tile { border-left-color: var(--mode); background: linear-gradient(100deg, color-mix(in srgb, var(--mode) 24%, #182331), #182331 46%); }
+.mode-group .mode-library .mode-tile:hover, .mode-group .mode-library .mode-tile:focus-visible {
+    transform: translateY(-3px); border-color: var(--mode);
+    box-shadow: 0 10px 26px #0008, 0 0 20px color-mix(in srgb, var(--mode) 35%, transparent);
+}
+.mode-tile::after, .reward-card::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none; transform: translateX(-110%);
+    background: linear-gradient(105deg, transparent 35%, #ffffff24 50%, transparent 65%);
+}
+.mode-tile:hover::after, .reward-card:hover::after { transform: translateX(110%); transition: transform .6s; }
+.mode-art img { transition: transform .22s; filter: drop-shadow(0 4px 6px #0009); }
+.mode-tile:hover .mode-art img { transform: scale(1.14) rotate(-3deg); }
+
+.reward-card { position: relative; overflow: hidden; border-top: 4px solid var(--glow); animation: reward-in .45s calc(var(--order) * .1s) cubic-bezier(.2, 1.3, .4, 1) backwards; transition: transform .18s, box-shadow .18s; }
+.reward-card:hover:not(:disabled), .reward-card.selected { transform: translateY(-4px); box-shadow: 0 8px 24px #0008, 0 0 22px color-mix(in srgb, var(--glow) 45%, transparent); }
+.reward-relic { background: radial-gradient(circle at 88% 12%, color-mix(in srgb, var(--glow) 45%, transparent), transparent 42%), #172131; }
+.reward-card .reward-rarity { color: var(--glow); }
+@keyframes reward-in { from { opacity: 0; transform: translateY(34px) rotateX(50deg); } }
+
+.route-detail { margin: 2px 0 0; color: #7dd3fc !important; }
+.stage-elite { background: linear-gradient(120deg, #4c2a7a, #1c293b 70%); }
+.stage-boss { background: linear-gradient(120deg, #7f1d1d, #1c293b 70%); }
+.route-fighter.current { animation: route-now 1.6s ease-in-out infinite; }
+@keyframes route-now { 50% { box-shadow: inset 0 -2px #facc15, 0 0 14px #facc1566; } }
+.setup-shuffle { display: block; margin: 8px auto 4px; }
+
+#shop-screen { animation: panel-in .3s ease-out; }
+#winner-text { animation: winner-in .6s cubic-bezier(.2, 1.5, .4, 1); text-shadow: 0 3px 0 #000, 0 0 26px #facc1580; }
+@keyframes panel-in { from { opacity: 0; } }
+@keyframes winner-in { from { opacity: 0; scale: 1.8; } }
+#shop-screen { scrollbar-color: #64748b transparent; }
+@media (min-width: 760px) { #run-reward-options:has(> :nth-child(4)) { grid-template-columns: repeat(4, 1fr); } }

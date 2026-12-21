@@ -314,6 +314,7 @@
             on('ultimate', ({ spent }) => this.play(spent ? 'ultimate' : 'command'));
             on('pickup', () => this.play('pickup'));
             on('hazard', ({ kind }) => this.play(kind === 'wind' ? 'wind' : (kind === 'bolt' ? 'zap' : 'rumble')));
+            on('tag', () => this.play('command'));
             on('stockLost', () => this.play('stock'));
             on('trainingKO', () => this.play('stock'));
             on('ko', () => this.play('ko'));

@@ -137,18 +137,14 @@ class Spearman extends Character {
                         this.y = floorY - 40; // Adjust position to sit on floor
                     }
 
-                    // Check bounds
-                    if (this.x < 0 || this.x > worldW) {
+                    // A wall ends the throw, but the spear keeps falling so it can always be reached.
+                    if (this.x < 0 || this.x + this.width > worldW) {
                         this.vx = 0;
-                        this.stopped = true;
                         this.isPickup = true;
                         this.damage = 0;
-                        // Transform to Square
                         this.width = 40;
                         this.height = 40;
-                        // Clamp
-                        if (this.x < 0) this.x = 0;
-                        if (this.x > worldW) this.x = worldW - 40;
+                        this.x = Math.max(0, Math.min(worldW - this.width, this.x));
                     }
                 }
             };

@@ -14,6 +14,9 @@ const Progression = {
         ['boss', 'Boss Slayer', 'Complete Boss Rush', data => (data.records.bossrush || 0) >= 5],
         ['tournament', 'Champion', 'Win a tournament', data => (data.records.tournament || 0) >= 1],
         ['daily', 'Daily Challenger', 'Clear a daily challenge', data => Object.values(data.daily).some(value => value.completed)],
+        ['rogue-clear', 'Relic King', 'Complete a Roguelike run', data => (data.records.roguelike || 0) >= 10],
+        ['survival-ten', 'Unbreakable', 'Survive 10 waves', data => (data.records.survival || 0) >= 10],
+        ['streak', 'Daily Devotion', 'Clear challenges 3 days in a row', data => Progression.dailyStreak(data) >= 3],
         ['secret', '???', 'A hidden achievement', data => (data.totals.flawless || 0) >= 1, 'Flawless Victory']
     ],
     load() {
@@ -26,6 +29,19 @@ const Progression = {
     },
     save() {
         try { localStorage.setItem(this.key, JSON.stringify(this.data)); } catch {}
+    },
+    // Days cleared in a row. Today only counts once cleared, but an unplayed today doesn't break the run.
+    dailyStreak(data = this.data, today = new Date().toISOString().slice(0, 10)) {
+        const cleared = new Set(Object.entries(data.daily).filter(([, record]) => record.completed).map(([key]) => key.slice(0, 10)));
+        const day = new Date(today + 'T00:00:00Z');
+        const key = () => day.toISOString().slice(0, 10);
+        if (!cleared.has(key())) day.setUTCDate(day.getUTCDate() - 1);
+        let streak = 0;
+        while (cleared.has(key())) {
+            streak++;
+            day.setUTCDate(day.getUTCDate() - 1);
+        }
+        return streak;
     },
     recordRound(winner, classes, stats, humanP2) {
         for (const tag of humanP2 ? ['p1', 'p2'] : ['p1']) {
@@ -85,7 +101,9 @@ const Progression = {
             collector: [Object.values(fighters).filter(fighter => fighter.wins > 0).length, 10],
             combo: [totals.bestCombo, 5], ultimate: [totals.ultimates, 20], dodge: [totals.dodges, 30],
             rogue: [records.roguelike, 5], survival: [records.survival, 5], boss: [records.bossrush, 5],
-            tournament: [records.tournament, 1], daily: [Object.values(daily).filter(record => record.completed).length, 1]
+            'rogue-clear': [records.roguelike, 10], 'survival-ten': [records.survival, 10], streak: [this.dailyStreak(), 3],
+            tournament: [records.tournament, 1], daily:
+ [Object.values(daily).filter(record => record.completed).length, 1]
         };
         const value = criteria[id];
         return value ? [Math.min(value[1], value[0] || 0), value[1]] : null;

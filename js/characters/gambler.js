@@ -83,6 +83,7 @@ class Gambler extends Character {
         this.jackpotTimer = 10;
         this.className = className;
 
+        transformed.x = transformed.clampToArena(this.game, transformed.x); // the new body may be wider
         this.syncStateFromForm();
         this.playFormSwapFx(className);
         return true;

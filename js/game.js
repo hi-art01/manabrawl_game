@@ -185,12 +185,14 @@ class Game {
             if (option !== false) this.events.emit('fight', { game: this });
             return;
         }
-        this.countdown = { t: 0, next: 0 };
+        const introTime = this.beginVersusIntro();
+        this.countdown = { t: -introTime, next: 0, introVisible: introTime > 0 };
     }
 
     updateCountdown(rawDt) {
         const cd = this.countdown;
         cd.t += rawDt;
+        this.updateVersusIntro(cd);
         const stages = Game.COUNTDOWN_STAGES;
         while (cd.next < stages.length && cd.t >= stages[cd.next].at) {
             const stage = stages[cd.next];
@@ -203,7 +205,9 @@ class Game {
     showCountdownStage(stage) {
         const fx = this.fx;
         if (stage.label === 'round') {
-            if (fx) fx.banner(`ROUND ${this.roundNumber}`, { size: 84, duration: 0.9, color: '#e0f2fe', color2: '#38bdf8', sub: this.mapName });
+            const title = this.introInfo?.title || `ROUND ${this.roundNumber}`;
+            const sub = this.modifier === 'None' ? this.mapName : `${this.mapName}  ·  ${this.modifier}`;
+            if (fx) fx.banner(title, { size: 84, duration: 0.9, color: '#e0f2fe', color2: '#38bdf8', sub });
             else this.showAnnouncement(`Round ${this.roundNumber}`, '#e0f2fe');
             this.events.emit('countdown', { stage: 'round', game: this });
             return;
@@ -497,6 +501,7 @@ class Game {
         if (typeof document !== 'undefined') {
             document.querySelectorAll('.player-hud.hud-hit').forEach(hud => hud.classList.remove('hud-hit'));
         }
+        this.setIntroVisible(false);
         this.events.emit('destroyed', { game: this });
         this.events.clear();
     }
@@ -574,6 +579,7 @@ class Game {
             }
         });
 
+        this.victoryFx(ko);
         const zoomIn = FX.math.easeOutCubic(Math.min(1, ko.t / 0.45));
         const zoomOut = FX.math.easeInOutSine(Math.max(0, Math.min(1, (ko.t - 1.5) / 0.6)));
         this.koZoom = 1 + 0.16 * zoomIn * (1 - zoomOut * 0.6);
@@ -679,7 +685,8 @@ class Game {
             this.processTrainingDefeats();
             return;
         }
-        const p1Defeated = this.player1.health <= 0 && !(this.player1.tryAvoidRoundLoss && this.player1.tryAvoidRoundLoss(this));
+        const p1Defeated = this.player1.health <= 0 && !(this.player1.tryAvoidRoundLoss && this.player1.tryAvoidRoundLoss(this))
+            && !this.tryRelicRevive(this.player1);
         const p2Defeated = this.player2.health <= 0 && !(this.player2.tryAvoidRoundLoss && this.player2.tryAvoidRoundLoss(this));
         if (!p1Defeated && !p2Defeated) return;
 
@@ -796,6 +803,7 @@ class Game {
                 const name = first ? first.text : (player.getUltimateName ? player.getUltimateName(className) : 'Ultimate');
                 const color = first ? first.color : (player.getUltimateColor ? player.getUltimateColor(className) : '#facc15');
                 this.fx.ultimate(player, name, color);
+                this.ultimateStageFx(player, color);
                 this.requestHitStop(0.1, true);
             } else if (used && this.fx) {
                 const cx = player.x + player.width / 2;

@@ -29,6 +29,7 @@ Game.install(class GameFeedback {
             fx.ring(shieldX, shieldY, 6, 52, '#fde047', 0.25, { squashX: 0.5, width: 4 });
         }
 
+        this.heavyHitFx(player, amount, impact, color);
         if (amount >= 18) this.requestHitStop(Math.min(0.08, 0.035 + amount * 0.0007));
         if (amount >= 4) this.flashHud(player.tag);
     }

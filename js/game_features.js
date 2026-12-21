@@ -17,7 +17,8 @@ Game.install(class GameFeatures {
         this.replayFrames = [];
         this.replayClock = 0;
         this.captureHighlights = !!options.captureHighlights && typeof document !== 'undefined';
-        this.events.on('hit', ({ source, target, damage }) => {
+        this.events.on('hit', ({ source, target, damage, type }) => {
+            if (type === 'relic_storm' || type === 'relic_thorns') return;
             if (!source || !target || source.tag === target.tag || !(damage > 0)) return;
             const attacker = this.getPlayer(source.tag);
             if (!attacker) return;
@@ -27,6 +28,10 @@ Game.install(class GameFeatures {
             combo.last = this.roundTimer;
             const interrupted = this.combo[target.tag];
             if (interrupted) { interrupted.count = 0; interrupted.last = -10; }
+            if (this.fx) {
+                this.fx.comboHit(attacker.tag, combo.count, damage);
+                if (interrupted) this.fx.endCombo(target.tag);
+            }
             stats.hits = (stats.hits || 0) + 1;
             stats.bestCombo = Math.max(stats.bestCombo || 0, combo.count);
             if (this.combatFeatures) {
@@ -65,6 +70,7 @@ Game.install(class GameFeatures {
             }
         }
         if (options.enemyStocks) this.stockCounts.p2 = options.enemyStocks;
+        this.initModeRules(options);
     }
 
     prepareCombatInput(tag, raw, dt) {
@@ -125,7 +131,14 @@ Game.install(class GameFeatures {
         player.hitstunTimer = 0;
         player.applyKnockback(direction * 80, { stun: 0, lift: false });
         if (player.mana < player.maxMana * 0.2) player.gainMana(3);
-        if (this.fx) this.fx.afterimage(player.jackpotForm || player, '#a5f3fc', 0.25, 0.5);
+        if (this.fx) {
+            const body = player.jackpotForm || player;
+            const anim = body.ensureAnim();
+            anim.roll = 1;
+            anim.rollDir = direction;
+            this.fx.afterimage(body, '#a5f3fc', 0.25, 0.5);
+            this.fx.dust(body.x + body.width / 2, body.y + body.height, 7, { dir: -direction, speedMin: 60, speedMax: 240 });
+        }
         this.events.emit('dodgeAction', { player });
         return true;
     }
@@ -192,7 +205,13 @@ Game.install(class GameFeatures {
         else this.player2 = fighter;
         for (const combo of Object.values(this.combo)) { combo.count = 0; combo.last = -10; }
         team.readyAt = this.roundTimer + 5;
-        this.showAnnouncement(Roster.displayName(member.key) + ' tags in!', '#a5f3fc');
+        // Arriving partners land with a shockwave that shoves a nearby enemy back.
+        const enemy = this.getPlayer(tag === 'p1' ? 'p2' : 'p1');
+        const gap = (enemy.x + enemy.width / 2) - (fighter.x + fighter.width / 2);
+        if (!defeated && enemy.health > 0 && Math.abs(gap) < 190 && Math.abs(enemy.y - fighter.y) < 160) enemy.applyKnockback((Math.sign(gap) || 1) * 75);
+        if (this.fx) this.tagInFx(fighter, old, defeated);
+        else this.showAnnouncement(
+Roster.displayName(member.key) + ' tags in!', '#a5f3fc');
         this.events.emit('tag', { tag, player: fighter });
         return true;
     }
@@ -201,11 +220,13 @@ Game.install(class GameFeatures {
         if (this.timeLimit && !this.overtime && this.roundTimer >= this.timeLimit - 15) {
             this.overtime = true;
             this.hazardTimer = Math.min(this.hazardTimer, 2);
-            this.showAnnouncement('OVERTIME!', '#facc15');
+            if (this.fx) this.fx.banner('OVERTIME', { size: 100, duration: 1.3, color: '#fef08a', color2: '#f97316', sub: 'Hazards speed up' });
+            else this.showAnnouncement('OVERTIME!', '#facc15');
         }
         if (this.phaseEnabled && this.bossPhase === 1 && this.player2.health <= this.player2.maxHealth * 0.5 && this.player2.health > 0) {
             this.bossPhase = 2;
-            this.showAnnouncement(Roster.displayName(this.player2.getClassKey()) + ' — Phase II', '#fb7185');
+            if (this.fx) this.bossTransformFx();
+            else this.showAnnouncement(Roster.displayName(this.player2.getClassKey()) + ' — Phase II', '#fb7185');
             this.player2.gainUltimateCharge(35);
             this.hazardTimer = Math.min(this.hazardTimer, 2);
             const key = this.player2.getClassKey();
@@ -230,6 +251,8 @@ Game.install(class GameFeatures {
             }
         }
         this.updateInteractiveArena(dt);
+        this.updateModeRules(dt);
+        if (this.fx) this.updateAmbience(dt);
     }
 
     checkTimeLimit() {
@@ -271,7 +294,15 @@ Game.install(class GameFeatures {
                 if (platform.brokenUntil > this.roundTimer) continue;
                 if (platform.brokenUntil) { platform.brokenUntil = 0; platform.wear = 0; }
                 platform.wear = Math.max(0, (platform.wear || 0) + (standing.length ? dt : -dt * 0.4));
-                if (platform.wear >= 1.4) platform.brokenUntil = this.roundTimer + 5;
+                if (platform.wear >= 1.4) {
+                    platform.brokenUntil = this.roundTimer + 5;
+                    for (let i = 0; this.fx && i < 6; i++) {
+                        const x = platform.x + platform.w * (i + 0.5) / 6;
+                        this.fx.debris(x, platform.y, 'rgb(120, 72, 48)', 4, { floorY: this.floorY, sizeMax: 13 });
+                        this.fx.smoke(x, platform.y + 8, 1, { color: 'rgb(120, 100, 90)' });
+                    }
+                    if (this.fx) this.fx.addShake(6);
+                }
             }
         }
         this.platforms = this.arenaPlatforms.filter(platform => !(platform.brokenUntil > this.roundTimer));
@@ -282,6 +313,12 @@ Game.install(class GameFeatures {
                 const index = this.arena.portals.findIndex(portal => Math.hypot(px - portal.x, py - portal.y) < 45);
                 if (index !== -1) {
                     const exit = this.arena.portals[1 - index];
+                    if (this.fx) {
+                        for (const portal of this.arena.portals) {
+                            this.fx.ring(portal.x, portal.y, 20, 150, '#c084fc', 0.45, { width: 7, squashX: 0.6 });
+                            this.fx.star(portal.x, portal.y, 110, '#e9d5ff', 0.3, 12);
+                        }
+                    }
                     player.x = exit.x - player.width / 2;
                     player.y = exit.y - player.height / 2;
                     player.portalReadyAt = this.roundTimer + 2;
@@ -299,6 +336,7 @@ Game.install(class GameFeatures {
 
     drawInteractiveArena(ctx) {
         if (!this.arena) return;
+        if (this.fx) { this.drawArenaFx(ctx); return; }
         ctx.save();
         for (const portal of this.arena.portals || []) {
             ctx.strokeStyle = '#c084fc';
