@@ -339,30 +339,7 @@ window.TalentDefinitions = [
     }
 ];
 
-window.CharacterSelectMeta = {
-    Priest: { role: 'Support', difficulty: 'Max', stats: { hp: 3, mana: 4, speed: 2, range: 4, damage: 2, scaling: 3 } },
-    Devil: { role: 'Brawler', difficulty: 'Medium', stats: { hp: 3, mana: 2, speed: 3, range: 2, damage: 4, scaling: 3 } },
-    Fighter: { role: 'Shooter', difficulty: 'Easy', stats: { hp: 3, mana: 3, speed: 3, range: 4, damage: 3, scaling: 3 } },
-    Mage: { role: 'Burst Mage', difficulty: 'Hard', stats: { hp: 2, mana: 5, speed: 2, range: 5, damage: 5, scaling: 4 } },
-    Barbarian: { role: 'Tank', difficulty: 'Easy', stats: { hp: 5, mana: 2, speed: 1, range: 2, damage: 4, scaling: 2 } },
-    Spearman: { role: 'Poke', difficulty: 'Medium', stats: { hp: 3, mana: 3, speed: 3, range: 4, damage: 5, scaling: 2 } },
-    Necromancer: { role: 'Summoner', difficulty: 'Medium', stats: { hp: 3, mana: 4, speed: 2, range: 4, damage: 3, scaling: 5 } },
-    Assassin: { role: 'Assassin', difficulty: 'Hard', stats: { hp: 2, mana: 3, speed: 5, range: 1, damage: 5, scaling: 2 } },
-    Trapper: { role: 'Setup', difficulty: 'Hard', stats: { hp: 3, mana: 4, speed: 3, range: 3, damage: 3, scaling: 4 } },
-    Broker: { role: 'Scaler', difficulty: 'Hard', stats: { hp: 3, mana: 4, speed: 3, range: 3, damage: 3, scaling: 5 } },
-    Gambler: { role: 'Chaos', difficulty: 'Hard', stats: { hp: 3, mana: 3, speed: 3, range: 3, damage: 4, scaling: 5 } },
-    Sniper: { role: 'Marksman', difficulty: 'Hard', stats: { hp: 1, mana: 5, speed: 4, range: 5, damage: 5, scaling: 2 } },
-    Alchemist: { role: 'Engineer', difficulty: 'Medium', stats: { hp: 3, mana: 4, speed: 2, range: 4, damage: 3, scaling: 4 } },
-    Guardian: { role: 'Defender', difficulty: 'Medium', stats: { hp: 5, mana: 3, speed: 2, range: 2, damage: 3, scaling: 3 } },
-    GravityMage: { role: 'Control', difficulty: 'Hard', stats: { hp: 3, mana: 4, speed: 2, range: 3, damage: 4, scaling: 4 } },
-    Duelist: { role: 'Cards', difficulty: 'Hard', stats: { hp: 3, mana: 4, speed: 2, range: 4, damage: 4, scaling: 5 } }
-};
-
-window.DefaultCharacterSelectMeta = {
-    role: 'Specialist',
-    difficulty: 'Medium',
-    stats: { hp: 3, mana: 3, speed: 3, range: 3, damage: 4, scaling: 4 }
-};
+// Fighter names, sprites, roles, stats and ability text live in js/roster.js.
 
 window.UnlockableRewards = {
     Priest: 'Dawn Cleric Badge',
@@ -421,11 +398,11 @@ window.UltimateDescriptions = {
     },
     Broker: {
         name: 'Market Crash',
-        description: 'Fires a hostile takeover contract that inverts controls, then crashes coins onto the target area.'
+        description: 'Fires a hostile takeover contract that inverts controls for 4 seconds, then crashes coins onto the target area.'
     },
     Gambler: {
         name: 'Jackpot Finale',
-        description: 'Has a 1/3 chance to fully heal and gain infinite mana plus damage immunity for 30 seconds.'
+        description: 'Has a 1/3 chance to fully heal and gain infinite mana plus damage immunity for 10 seconds.'
     },
     Sniper: {
         name: 'Deadeye',

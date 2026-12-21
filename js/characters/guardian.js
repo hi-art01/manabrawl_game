@@ -16,16 +16,13 @@ class Guardian extends Character {
         this.manaRegenTimer = 0; // For passive mana regen
     }
 
-    takeDamage(amount) {
+    receiveDamage(amount) {
         if (this.isBlocking) {
-            const reducedDamage = amount * (1 - this.damageReduction);
-            const blockedAmount = amount - reducedDamage;
-            // Gain mana proportional to blocked damage (e.g., 50%)
-            this.gainMana(blockedAmount * 0.5);
-            super.takeDamage(reducedDamage);
-        } else {
-            super.takeDamage(amount);
+            // Half of the blocked portion comes back as mana. The base class applies the
+            // 90% block (damageReduction) itself, so the hit is reduced exactly once.
+            this.gainMana(amount * this.damageReduction * 0.5);
         }
+        super.receiveDamage(amount);
     }
 
     update(keys, game, dt, platforms) {
@@ -99,8 +96,6 @@ class Guardian extends Character {
             trail2.height = this.height;
             trail2.duration = 10;
             game.addProjectile(trail2);
-
-            console.log("Guardian Shield Teleport Dash!");
         }
     }
 
@@ -114,25 +109,108 @@ class Guardian extends Character {
         // Check if target is within the horizontal range of the dash path
         // and vertically aligned with the Guardian
         if (overlapsHorizontally && overlapsVertically) {
-            const damage = game.scaleDamageForSpeed ? game.scaleDamageForSpeed(40, this.tag) : 40;
-            target.takeDamage(damage);
-            target.x += this.facingDirection * 35;
-            target.vx = this.facingDirection * 15; // Strong knockback
+            // Strong shove in the dash direction (a push, not a teleport).
+            game.dealDamage(this, target, 40, { type: 'shield_dash', knockback: this.facingDirection * 80 });
         }
     }
     draw(ctx) {
         super.draw(ctx);
+        if (this.koPose) return;
 
-        // Draw Shield
-        ctx.fillStyle = this.isBlocking ? '#f1c40f' : '#95a5a6';
-        const shieldX = (this.facingDirection === 1) ? this.x + this.width - 5 : this.x - 5;
-        ctx.fillRect(shieldX, this.y + 20, 10, 60);
+        if (typeof FX === 'undefined' || !this.anim) {
+            // Draw Shield
+            ctx.fillStyle = this.isBlocking ? '#f1c40f' : '#95a5a6';
+            const shieldX = (this.facingDirection === 1) ? this.x + this.width - 5 : this.x - 5;
+            ctx.fillRect(shieldX, this.y + 20, 10, 60);
 
-        if (this.isBlocking) {
-            // Visual glow for block
-            ctx.strokeStyle = 'rgba(255, 215, 0, 0.5)';
-            ctx.lineWidth = 5;
-            ctx.strokeRect(this.x - 5, this.y - 5, this.width + 10, this.height + 10);
+            if (this.isBlocking) {
+                // Visual glow for block
+                ctx.strokeStyle = 'rgba(255, 215, 0, 0.5)';
+                ctx.lineWidth = 5;
+                ctx.strokeRect(this.x - 5, this.y - 5, this.width + 10, this.height + 10);
+            }
+            return;
         }
+
+        const dir = this.facingDirection === 1 ? 1 : -1;
+        const t = this.anim.time;
+        const cx = this.x + this.width / 2;
+        const cy = this.y + this.height * 0.46;
+
+        // Kite shield on the leading arm.
+        ctx.save();
+        ctx.translate(dir === 1 ? this.x + this.width - 2 : this.x + 2, this.y + 50);
+        ctx.scale(dir, 1);
+        const shield = new Path2D();
+        shield.moveTo(-4, -32);
+        shield.quadraticCurveTo(6, -36, 14, -30);
+        shield.lineTo(14, 8);
+        shield.quadraticCurveTo(12, 28, 3, 38);
+        shield.quadraticCurveTo(-6, 28, -8, 8);
+        shield.lineTo(-8, -28);
+        shield.closePath();
+        const metal = ctx.createLinearGradient(-8, 0, 14, 0);
+        metal.addColorStop(0, this.isBlocking ? '#a16207' : '#475569');
+        metal.addColorStop(0.45, this.isBlocking ? '#fde047' : '#cbd5e1');
+        metal.addColorStop(1, this.isBlocking ? '#ca8a04' : '#64748b');
+        ctx.fillStyle = metal;
+        ctx.fill(shield);
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = this.isBlocking ? '#fef9c3' : '#e2e8f0';
+        ctx.stroke(shield);
+        ctx.fillStyle = this.isBlocking ? '#fff7ed' : '#94a3b8';
+        ctx.fillRect(1, -22, 4, 44);
+        ctx.fillRect(-5, -4, 16, 4);
+        ctx.restore();
+
+        if (!this.isBlocking) return;
+
+        // Energy barrier arc in front while blocking.
+        const radiusX = this.width * 0.95;
+        const radiusY = this.height * 0.62;
+        const pulse = 0.5 + 0.5 * Math.sin(t * 10);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.translate(cx, cy);
+        ctx.scale(dir, 1);
+        FX.drawGlow(ctx, radiusX * 0.75, 0, radiusY * 0.9, '#fde047', 0.22 + pulse * 0.12);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, radiusX, radiusY, 0, -1.15, 1.15);
+        ctx.strokeStyle = `rgba(254, 240, 138, ${0.55 + pulse * 0.35})`;
+        ctx.lineWidth = 5;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        // Hex lattice inside the arc.
+        ctx.beginPath();
+        ctx.ellipse(0, 0, radiusX, radiusY, 0, -1.15, 1.15);
+        ctx.ellipse(0, 0, radiusX * 0.62, radiusY, 0, 1.15, -1.15, true);
+        ctx.closePath();
+        ctx.save();
+        ctx.clip();
+        ctx.strokeStyle = `rgba(253, 224, 71, ${0.16 + pulse * 0.12})`;
+        ctx.lineWidth = 1.2;
+        const size = 9;
+        const rowStep = size * 1.73;
+        const scroll = (t * 14) % rowStep;
+        ctx.beginPath();
+        for (let row = -7; row <= 7; row++) {
+            for (let col = 0; col < 6; col++) {
+                const hx = radiusX * 0.5 + col * size * 1.5;
+                const hy = row * rowStep + (col % 2 ? size * 0.87 : 0) + scroll;
+                for (let k = 0; k < 6; k++) {
+                    const ang = Math.PI / 3 * k;
+                    const px = hx + Math.cos(ang) * size * 0.9;
+                    const py = hy + Math.sin(ang) * size * 0.9;
+                    if (k === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+            }
+        }
+        ctx.stroke();
+        ctx.restore();
+        ctx.restore();
     }
 }

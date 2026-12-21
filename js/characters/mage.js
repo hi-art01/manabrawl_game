@@ -44,8 +44,7 @@ class Mage extends Character {
         // Lightning Nova (Radial Area)
         if (this.novaCooldown <= 0 && this.spendMana(50)) {
             this.novaCooldown = 5.0; // 5 second cooldown
-            // Visual / Logic specific construction
-            // We use the projectile system but make it a static, short-lived large box
+            // Lightning Nova: a static 300px burst centred on the Mage for 20 frames.
             const size = 300;
             const p = new Projectile(
                 this.x + this.width / 2 - size / 2,
@@ -59,28 +58,7 @@ class Mage extends Character {
             );
             p.width = size;
             p.height = size;
-            p.activeTime = 10; // Frames? Or integrate checks
-
-            // Custom lifetime hack or just rely on it flying out of bounds if we gave it speed?
-            // Since speed is 0, we need a lifetime mechanism or hack it.
-            // Let's give it a tiny velocity so it doesn't get culled instantly but maybe add a lifetime to Projectile if needed.
-            // For now, let's make it move extremely slowly up so it eventually disappears or add lifetime logic.
-            // Actually, `game.js` culls if out of bounds. 0 speed means it stays forever.
-            // Let's add lifetime support to Projectile or just move it offscreen eventually?
-            // Better: update Mage.js to handle it?
-
-            // Let's modify Projectile class slightly if possible, or just hack it:
-            // Give it 0.001 speed so it technically moves? No, that doesn't help removal.
-            // Re-use logic: let's shoot it UP fast but make it huge so it hits instantly?
-            // No, user wants area around him.
-
-            // Let's just create 2 projectiles flying left/right large?
-            // "Just all around him"
-
-            // I'll create a static projectile and I will add a lifetime property to Projectile class separately 
-            // OR I will assume I can edit Projectile.js. I'll do that next.
-
-            p.duration = 20; // 20 frames
+            p.duration = 20; // frames
             game.addProjectile(p);
         }
     }

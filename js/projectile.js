@@ -1,17 +1,11 @@
-const ProjectileSpriteCache = {};
 const ProjectileSpriteMap = {
     hakoware_marker: 'imges/apr.png',
     hakoware_bankruptcy: 'imges/nenblockingversionofapr.png'
 };
 
+// Projectile sprites come from the shared registry in core.js (cached + preloaded).
 function getProjectileSprite(src) {
-    if (typeof Image === 'undefined') return null;
-    if (!ProjectileSpriteCache[src]) {
-        const image = new Image();
-        image.src = src;
-        ProjectileSpriteCache[src] = image;
-    }
-    return ProjectileSpriteCache[src];
+    return typeof Assets !== 'undefined' ? Assets.image(src) : null;
 }
 
 class Projectile {
@@ -67,6 +61,10 @@ class Projectile {
     }
 
     draw(ctx) {
+        // Upgraded visuals live in projectile_fx.js; anything it doesn't handle
+        // falls through to the original drawing below.
+        if (typeof ProjectileFX !== 'undefined' && ProjectileFX.draw(this, ctx)) return;
+
         ctx.save();
         ctx.translate(this.x + this.width / 2, this.y + this.height / 2);
 

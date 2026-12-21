@@ -50,6 +50,7 @@ class Spearman extends Character {
             p.width = 30;
             p.height = 30;
             p.duration = 5;
+            p.followOwner = true;
             game.addProjectile(p);
             return;
         }
@@ -73,6 +74,7 @@ class Spearman extends Character {
             p.height = 20; // Thicker
             p.duration = 8;
             p.knockback = dir * 50; // KNOCKBACK!
+            p.followOwner = true; // the thrust moves with the Spearman
             game.addProjectile(p);
 
             // Cooldown
@@ -105,39 +107,8 @@ class Spearman extends Character {
             p.width = 80;
             p.height = 10;
 
-            // It needs to stop eventually and become a pickup
-            // Hack: Use `duration` logic in Game to allow it to stop?
-            // Or better: Projectile detects bounds or collision and becomes pickup?
-            // "Must retrieve it".
-
-            // Let's make it pass through, then stop at wall or floor?
-            // Engine simply deletes out of bounds.
-            // Let's give it drag? Or just stop after X frames.
-
-            // Logic: It travels for 0.5s dealing damage. Then stops and becomes pickup.
-            // But Projectile.js is simple.
-            // Let's modify Projectile in place or add logic here?
-
-            // Let's use `activeTime` (renamed to duration?).
-            // If I set duration, it disappears.
-
-            // Let's create a special projectile type or handle logic in update?
-            // I can't easily modify individual projectile logic without access to class.
-
-            // Let's set it to stop after distance?
-            // Hack: I'll simulate it stopping by replacing it with a pickup projectile later?
-            // No, async is hard.
-
-            // SIMPLE APPROACH:
-            // It travels fast. 
-            // I'll make it bouncy? No.
-
-            // Feature: "Retrieval".
-            // Implementation: The projectile stops moving but stays active (check collision with owner).
-            // But it needs to stop dealing damage to Enemy?
-            // Or it can keep hurting if they walk on it? "must retrieve".
-
-            // Let's add customized update property to instance if JS allows.
+            // The spear flies until it hits the floor or a wall, then lies there as a pickup
+            // (damage 0) until the Spearman walks over it. It damages each target only once.
             p.isSpear = true;
             p.timer = 0;
 
@@ -190,10 +161,6 @@ class Spearman extends Character {
 
     retrieveSpear() {
         this.disarmed = false;
-        this.color = this.originalColor || 'orange'; // Need to store original color somewhere... 
-        // Or just hardcode logic.
-        // Let's guess color based on player? 
-        // Wait, Character.js stores `this.color`.
         this.color = 'gold'; // Spearman color
     }
 }

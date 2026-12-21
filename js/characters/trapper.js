@@ -47,14 +47,19 @@ class Trapper extends Character {
             );
             p.width = 30;
             p.height = 10;
-            p.duration = 60; // Lasts 60 seconds (basically forever)
-            p.isTrap = true; // Special logic flag for Game.js?
+            p.duration = 60 * 60; // 60 seconds of game time.
+            p.isTrap = true;
 
             // Traps shouldn't move, but might fall? 
             // Default projectile doesn't have gravity unless custom update.
             // Let's add simple gravity to it so it lands on platforms if spawned in air.
 
             p.update = function (dt, game) {
+                this.duration -= 1;
+                if (this.duration <= 0) {
+                    this.active = false;
+                    return;
+                }
                 // Apply gravity
                 this.vy += 1;
                 this.y += this.vy;
@@ -107,24 +112,26 @@ class Trapper extends Character {
                     count++;
                 }
             });
-            console.log("Detonated " + count + " traps.");
+            return count > 0;
         }
+        return false;
     }
 
     explodeTrap(game, p) {
-        // Create an AOE explosion projectile at trap location
+        // AOE burst at the trap. It belongs to this Trapper (traps have no tag of their own)
+        // and lives for a few frames so the collision pass actually sees it.
         const explosion = new Projectile(
             p.x - 20, // Bigger area
             p.y - 40,
             0, 0,
-            p.tag,
+            this.tag,
             'red',
             25 * this.damageMultiplier, // Increased damage
             'explosion'
         );
         explosion.width = 70;
         explosion.height = 70;
-        explosion.duration = 0.2; // Instant burst
+        explosion.duration = 12; // frames
         game.addProjectile(explosion);
     }
 }

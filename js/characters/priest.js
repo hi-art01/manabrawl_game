@@ -31,7 +31,6 @@ class Priest extends Character {
         if (this.spendMana(40)) {
             this.heal(30);
             // Visual effect could be added here
-            console.log("Priest Healed");
         }
     }
 

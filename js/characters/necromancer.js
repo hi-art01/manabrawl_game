@@ -30,13 +30,8 @@ class Minion {
         this.vy = 0;
         this.facingDirection = 1; // Track facing direction for sprite flipping
 
-        // Load sprite
-        this.image = new Image();
-        if (type === 'skeleton') {
-            this.image.src = 'imges/necmin.png';
-        } else {
-            this.image.src = 'imges/necrdrag.png';
-        }
+        // Shared sprite (preloaded at startup, so new minions never flash as plain boxes)
+        this.image = Assets.image(type === 'skeleton' ? 'imges/necmin.png' : 'imges/necrdrag.png');
     }
 
     update(dt, game) {
@@ -143,8 +138,7 @@ class Minion {
                 if (!this.attackTimer) this.attackTimer = 0;
                 this.attackTimer -= dt;
                 if (this.attackTimer <= 0) {
-                    const damage = game.scaleDamageForSpeed ? game.scaleDamageForSpeed(this.damage, this.owner) : this.damage;
-                    target.takeDamage(damage);
+                    game.dealDamage(game.getPlayer(this.owner), target, this.damage, { type: 'skeleton_strike' });
                     this.attackTimer = 1.0;
                 }
             }
@@ -156,29 +150,45 @@ class Minion {
 
     die(game) {
         this.active = false;
-        // Owner gains mana
-        let ownerObj = (this.owner === 'p1') ? game.player1 : game.player2;
-        if (ownerObj.gainMana && ownerObj.constructor.name === "Necromancer") {
+        // Necromancer passive: refund mana when a minion expires (also while a Gambler wears the kit)
+        const ownerObj = (this.owner === 'p1') ? game.player1 : game.player2;
+        const isNecromancer = ownerObj && (ownerObj instanceof Necromancer || ownerObj.className === 'Necromancer');
+        if (isNecromancer && ownerObj.gainMana) {
             ownerObj.gainMana(20); // Big refund
         }
     }
 
     draw(ctx) {
+        // Cosmetic bob (wing beats for the dragon, a shamble for skeletons) and a necrotic glow.
+        let bob = 0;
+        if (typeof FX !== 'undefined' && FX.active) {
+            const t = FX.now + this.x * 0.013;
+            bob = this.isFlying ? Math.sin(t * 6) * 4 : -Math.abs(Math.sin(t * 9)) * 2;
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            FX.drawGlow(ctx, this.x + this.width / 2, this.y + this.height / 2 + bob, Math.max(this.width, this.height) * 0.75, this.isFlying ? '#f97316' : '#a3e635', 0.2);
+            ctx.restore();
+        }
         if (this.image && this.image.complete && this.image.naturalWidth !== 0) {
             ctx.save();
             if (this.facingDirection === 1) {
                 // Flip horizontally when facing right (sprites natively face left)
-                ctx.translate(this.x + this.width, this.y);
+                ctx.translate(this.x + this.width, this.y + bob);
                 ctx.scale(-1, 1);
                 ctx.drawImage(this.image, 0, 0, this.width, this.height);
             } else {
-                ctx.drawImage(this.image, this.x, this.y, this.width, this.height);
+                ctx.drawImage(this.image, this.x, this.y + bob, this.width, this.height);
             }
             ctx.restore();
         } else {
-            // Fallback to rectangle
+            // Sprite still loading: a soft translucent silhouette instead of a hard box
+            ctx.save();
+            ctx.globalAlpha = 0.45;
             ctx.fillStyle = this.color;
-            ctx.fillRect(this.x, this.y, this.width, this.height);
+            ctx.beginPath();
+            ctx.ellipse(this.x + this.width / 2, this.y + this.height / 2 + bob, this.width / 2, this.height / 2, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
         }
     }
 }

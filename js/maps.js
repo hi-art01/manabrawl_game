@@ -154,5 +154,42 @@ const MapLayouts = [
             { x: 1180, y: 500, w: 110, h: 22 },
             { x: 1310, y: 500, w: 110, h: 22 }
         ]
+    },
+    {
+        name: 'Mana Foundry', theme: 'Central Arena',
+        description: 'Moving platforms and a central mana shrine. Stand alone in the shrine to recover mana.',
+        interaction: { shrine: { x: 640, y: 550 } },
+        platforms: [
+            { x: 80, y: 530, w: 230, h: 20 },
+            { x: 970, y: 530, w: 230, h: 20 },
+            { x: 515, y: 620, w: 250, h: 20 },
+            { x: 530, y: 380, w: 220, h: 20, moving: 330 },
+            { x: 530, y: 180, w: 220, h: 20 }
+        ]
+    },
+    {
+        name: 'Riftway', theme: 'Celestial Tower',
+        description: 'Linked portals let fighters travel between the lower and upper sides of the arena.',
+        interaction: { portals: [{ x: 160, y: 625 }, { x: 1120, y: 300 }] },
+        platforms: [
+            { x: 990, y: 380, w: 260, h: 20 },
+            { x: 90, y: 470, w: 210, h: 20 },
+            { x: 395, y: 540, w: 190, h: 20 },
+            { x: 690, y: 450, w: 190, h: 20 },
+            { x: 480, y: 240, w: 320, h: 20 }
+        ]
+    },
+    {
+        name: 'Crumbling Citadel', theme: 'Lava Caverns',
+        description: 'Marked platforms crumble under fighters and rebuild after a brief interval.',
+        interaction: { crumble: true },
+        platforms: [
+            { x: 90, y: 560, w: 270, h: 20, breakable: true },
+            { x: 920, y: 560, w: 270, h: 20, breakable: true },
+            { x: 450, y: 590, w: 380, h: 20 },
+            { x: 250, y: 330, w: 230, h: 20, breakable: true },
+            { x: 800, y: 330, w: 230, h: 20, breakable: true },
+            { x: 525, y: 180, w: 230, h: 20, breakable: true }
+        ]
     }
 ];

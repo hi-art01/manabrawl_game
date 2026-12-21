@@ -5,8 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mana Brawl</title>
-    <script src="js/debug.js?v=3"></script>
-    <link rel="stylesheet" href="style.css?v=4">
+    <link rel="stylesheet" href="style.css?v=199aa32364e8">
 </head>
 
 <body>
@@ -19,7 +18,9 @@
         <div class="title-tabs">
             <button id="to-selection-btn">Play</button>
             <button id="story-mode-btn">Story Mode</button>
-            <button id="title-unlockables-btn">Unlockables</button>
+            <button id="other-modes-btn" class="menu-button">Other Modes</button>
+            <button id="achievements-btn" class="menu-button">Achievements</button>
+            <button id="settings-btn" class="menu-button">Settings</button>
         </div>
         <div id="title-unlockables-panel" class="title-unlockables-panel" style="display: none;">
             <h2>Unlockables</h2>
@@ -27,51 +28,63 @@
         </div>
     </div>
 
+    <section id="other-modes-screen" class="mode-screen" hidden>
+        <div class="mode-heading"><h1>Other Modes</h1><button id="other-modes-back" class="menu-button">Main Menu</button></div>
+        <div id="other-mode-grid"></div>
+    </section>
+    <section id="achievements-screen" class="mode-screen" hidden>
+        <div class="mode-heading"><h1>Achievements &amp; Mastery</h1><button id="achievements-back" class="menu-button">Main Menu</button></div>
+        <div id="achievement-overview"></div>
+        <div id="achievement-list" class="mode-grid"></div>
+        <div class="mastery-heading"><h2>Fighter Mastery</h2>
+            <label>Find fighter <input id="mastery-search" type="search" placeholder="Search fighters"></label>
+            <label>Sort <select id="mastery-sort"><option value="xp">Mastery</option><option value="name">Name</option><option value="wins">Wins</option></select></label>
+        </div>
+        <div id="mastery-list" class="mastery-grid"></div>
+        <h2>Story Rewards</h2>
+        <div id="achievement-rewards" class="unlockables-list"></div>
+    </section>
+    <section id="online-screen" class="mode-screen" hidden>
+        <h1>Online Private Room</h1>
+        <p>Play with a friend by exchanging connection codes.</p>
+        <div id="online-controls">
+            <div class="online-fighter-row">
+                <img id="online-fighter-portrait" alt="">
+                <label>My fighter <select id="online-fighter"></select></label>
+                <div id="online-opponent" hidden></div>
+            </div>
+            <div class="online-actions">
+                <button id="online-host" class="menu-button">Create Room</button>
+                <button id="online-join" class="menu-button">Join Room</button>
+            </div>
+            <label>Room / answer code <textarea id="online-code-in" rows="4" placeholder="Paste your friend's code"></textarea></label>
+            <button id="online-accept" class="menu-button">Accept Answer</button>
+            <label>Your connection code <textarea id="online-code-out" rows="4" readonly></textarea></label>
+            <button id="online-copy" class="menu-button">Copy Code</button>
+            <div id="online-rules" class="online-actions" hidden>
+                <label>Arena <select id="online-map"></select></label>
+                <label>Timer <select id="online-time"><option value="90">90 seconds</option><option value="60">60 seconds</option><option value="120">120 seconds</option><option value="0">Unlimited</option></select></label>
+            </div>
+            <button id="online-start" class="menu-button" disabled>Start Fight</button>
+        </div>
+        <p id="online-status" role="status"></p>
+        <video id="online-video" autoplay playsinline hidden></video>
+        <button id="online-back" class="menu-button">Main Menu</button>
+    </section>
+
     <div id="selection-screen" style="display: none;">
         <h1>Select Your Fighter</h1>
         <div id="story-mode-status" class="story-mode-status" style="display: none;"></div>
+        <div id="mode-setup" class="mode-setup" hidden></div>
         <div class="selection-container">
             <div class="player-select" id="p1-select">
                 <h2>Player 1</h2>
-                <div class="char-btn" data-char="Priest">Priest</div>
-                <div class="char-btn" data-char="Devil">Devil</div>
-                <div class="char-btn" data-char="Fighter">Fighter</div>
-                <div class="char-btn" data-char="Mage">Mage</div>
-                <div class="char-btn" data-char="Barbarian">Barbarian</div>
-                <div class="char-btn" data-char="Spearman">Spearman</div>
-                <div class="char-btn" data-char="Necromancer">Necromancer</div>
-                <div class="char-btn" data-char="Assassin">Assassin</div>
-                <div class="char-btn" data-char="Trapper">Trapper</div>
-                <div class="char-btn" data-char="Broker">Broker</div>
-                <div class="char-btn" data-char="Gambler">Gambler</div>
-                <div class="char-btn" data-char="Sniper">Sniper</div>
-                <div class="char-btn" data-char="Alchemist">Alchemist</div>
-                <div class="char-btn" data-char="Guardian">Guardian</div>
-                <div class="char-btn" data-char="GravityMage">Gravity Mage</div>
-                <div class="char-btn" data-char="Duelist">Duelist</div>
-                <div class="char-btn anime-char" data-char="Mahoraga">Mahoraga</div>
+                <div class="character-grid"></div>
                 <div class="char-info" id="p1-info"></div>
-                <div class="status">Waiting...</div>
             </div>
             <div class="player-select" id="p2-select">
                 <h2>Player 2</h2>
-                <div class="char-btn" data-char="Priest">Priest</div>
-                <div class="char-btn" data-char="Devil">Devil</div>
-                <div class="char-btn" data-char="Fighter">Fighter</div>
-                <div class="char-btn" data-char="Mage">Mage</div>
-                <div class="char-btn" data-char="Barbarian">Barbarian</div>
-                <div class="char-btn" data-char="Spearman">Spearman</div>
-                <div class="char-btn" data-char="Necromancer">Necromancer</div>
-                <div class="char-btn" data-char="Assassin">Assassin</div>
-                <div class="char-btn" data-char="Trapper">Trapper</div>
-                <div class="char-btn" data-char="Broker">Broker</div>
-                <div class="char-btn" data-char="Gambler">Gambler</div>
-                <div class="char-btn" data-char="Sniper">Sniper</div>
-                <div class="char-btn" data-char="Alchemist">Alchemist</div>
-                <div class="char-btn" data-char="Guardian">Guardian</div>
-                <div class="char-btn" data-char="GravityMage">Gravity Mage</div>
-                <div class="char-btn" data-char="Duelist">Duelist</div>
-                <div class="char-btn anime-char" data-char="Mahoraga">Mahoraga</div>
+                <div class="character-grid"></div>
                 <div class="npc-toggle">
                     <div class="npc-toggle-row">
                         <input type="checkbox" id="p2-npc-mode">
@@ -86,11 +99,24 @@
                             <option value="Nightmare">Nightmare</option>
                         </select>
                         <div id="npc-level-description" class="npc-level-description"></div>
+                        <label class="npc-bonus-option"><input type="checkbox" id="npc-bonuses" checked> NPC stat bonuses</label>
                     </div>
                 </div>
                 <div class="char-info" id="p2-info"></div>
-                <div class="status">Waiting...</div>
             </div>
+        </div>
+        <div id="match-format-selection" class="match-format-selection">
+            <label for="match-format">Match format</label>
+            <select id="match-format">
+                <option value="3" selected>Best of 3</option>
+                <option value="5">Best of 5</option>
+                <option value="1">Single round</option>
+                <option value="endless">Endless</option>
+            </select>
+        </div>
+        <div id="round-time-selection" class="match-format-selection">
+            <label for="round-time">Round timer</label>
+            <select id="round-time"><option value="90">90 seconds</option><option value="60">60 seconds</option><option value="120">120 seconds</option><option value="0">Unlimited</option></select>
         </div>
         <div id="map-selection">
             <h3>Select Map</h3>
@@ -104,6 +130,7 @@
                 <div class="map-btn" data-map="Chaos Bridges">Chaos Bridges</div>
                 <div class="map-btn" data-map="Titan Expanse">Titan Expanse</div>
             </div>
+            <p id="map-description" class="map-description" aria-live="polite"></p>
         </div>
         <div id="modifier-selection">
             <h3>Select Modifier</h3>
@@ -143,6 +170,7 @@
         </div>
         <button id="random-btn">Randomize Classes</button>
         <button id="start-btn" disabled>Start Fight</button>
+        <button id="selection-back" class="menu-button">Main Menu</button>
     </div>
 
     <div id="talent-draft-screen" style="display: none;">
@@ -162,6 +190,7 @@
         </div>
         <div id="talent-options" class="talent-grid"></div>
         <button id="draft-start-fight" style="display: none;">Start Fight</button>
+        <button id="draft-back" class="menu-button">Back to Selection</button>
     </div>
 
     <div id="game-container" style="display: none;">
@@ -169,6 +198,7 @@
             <div class="player-hud" id="p1-hud">
                 <div class="name">Player 1</div>
                 <div class="bar-container health">
+                    <div class="bar-chip" id="p1-health-chip"></div>
                     <div class="bar-fill" id="p1-health" style="width: 100%;"></div>
                 </div>
                 <div class="bar-container mana">
@@ -181,6 +211,7 @@
             <div class="player-hud" id="p2-hud">
                 <div class="name">Player 2</div>
                 <div class="bar-container health">
+                    <div class="bar-chip" id="p2-health-chip"></div>
                     <div class="bar-fill" id="p2-health" style="width: 100%;"></div>
                 </div>
                 <div class="bar-container mana">
@@ -197,15 +228,31 @@
                 <div id="stock-display">Stocks: 1 - 1</div>
                 <div id="modifier-detail">No extra rules. Just the fighters, the map, and clean brawling.</div>
                 <div id="score-display">0 - 0</div>
+                <div id="timer-display"></div>
+                <div id="mode-display"></div>
             </div>
             <div id="message-area"></div>
         </div>
         <canvas id="gameCanvas" width="1280" height="800"></canvas>
+        <button id="pause-btn" class="pause-button" type="button" aria-label="Pause game">Ⅱ</button>
+        <div id="pause-screen" class="pause-overlay" hidden>
+            <section class="pause-card" aria-labelledby="pause-heading">
+                <h2 id="pause-heading">Paused</h2>
+                <div id="pause-moves" class="pause-moves"></div>
+                <div class="pause-actions">
+                    <button id="resume-btn" class="menu-button">Resume</button>
+                    <button id="pause-settings-btn" class="menu-button">Settings</button>
+                    <button id="quit-match-btn" class="menu-button">Main Menu</button>
+                </div>
+            </section>
+        </div>
         <div id="shop-screen" style="display: none;">
-            <h1>Round Shop</h1>
+            <h1 id="round-panel-title">Round Results</h1>
             <p id="shop-status">Spend your points, then continue.</p>
             <div id="round-recap" class="round-recap"></div>
             <div id="reward-recap" class="reward-recap"></div>
+            <div id="run-progress" class="run-progress" hidden></div>
+            <div id="run-reward-options" class="mode-grid" hidden></div>
             <div class="shop-container">
                 <div class="shop-player" id="shop-p1">
                     <h2>Player 1</h2>
@@ -231,40 +278,90 @@
                 </div>
             </div>
             <button id="shop-continue">Start Next Round</button>
+            <button id="round-replay" class="menu-button">Watch Replay</button>
+            <button id="shop-quit" class="menu-button">Main Menu</button>
         </div>
         <div id="game-over" style="display: none;">
             <h1 id="winner-text">Player 1 Wins!</h1>
+            <div id="final-match-summary"></div>
+            <div id="final-run-progress" class="run-progress" hidden></div>
+            <button id="final-replay" class="menu-button">Watch Replay</button>
             <button id="rematch-same">Play Again (Same Classes)</button>
             <button id="rematch-random">Play Again (Random Classes)</button>
+            <button id="game-over-menu" class="menu-button">Main Menu</button>
         </div>
     </div>
+    <dialog id="replay-dialog" class="settings-dialog">
+        <h2>Match Highlight</h2>
+        <canvas id="replay-canvas" width="640" height="400"></canvas>
+        <div class="replay-controls">
+            <button id="replay-toggle" class="menu-button">Pause</button>
+            <input id="replay-scrub" type="range" min="0" max="0" value="0" aria-label="Replay position">
+            <span id="replay-time"></span>
+            <select id="replay-speed" aria-label="Replay speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option></select>
+        </div>
+        <button id="replay-close" class="menu-button">Close</button>
+    </dialog>
+    <dialog id="settings-dialog" class="settings-dialog" aria-labelledby="settings-heading">
+        <div class="settings-header">
+            <h2 id="settings-heading">Settings</h2>
+            <button id="close-settings" class="menu-button">Done</button>
+        </div>
+        <div id="settings-options" class="settings-options"></div>
+        <h3>Controls</h3>
+        <div id="key-bindings" class="key-bindings"></div>
+        <p id="binding-status" role="status">Choose an action to change its key.</p>
+        <p class="settings-note">Gamepads: left stick or D-pad to move, A / Cross to jump, X / Square and B / Circle or Y / Triangle to attack, shoulders or triggers for ultimate, Start to pause.</p>
+        <div class="settings-actions">
+            <button id="reset-bindings" class="menu-button">Reset controls</button>
+            <button id="reset-settings" class="menu-button">Reset settings</button>
+            <button id="fullscreen-btn" class="menu-button">Fullscreen</button>
+        </div>
+    </dialog>
 
     <!-- Scripts -->
-    <script src="js/input.js?v=3"></script>
-    <script src="js/projectile.js?v=7"></script>
-    <script src="js/character.js?v=8"></script>
-    <script src="js/characters/priest.js?v=3"></script>
-    <script src="js/characters/devil.js?v=3"></script>
-    <script src="js/characters/fighter.js?v=3"></script>
-    <script src="js/characters/mage.js?v=3"></script>
-    <script src="js/characters/barbarian.js?v=3"></script>
-    <script src="js/characters/spearman.js?v=3"></script>
-    <script src="js/characters/necromancer.js?v=6"></script>
-    <script src="js/characters/assassin.js?v=4"></script>
-    <script src="js/characters/trapper.js?v=3"></script>
-    <script src="js/characters/broker.js?v=4"></script>
-    <script src="js/characters/gambler.js?v=5"></script>
-    <script src="js/characters/sniper.js?v=7"></script>
-    <script src="js/characters/alchemist.js?v=6"></script>
-    <script src="js/characters/guardian.js?v=4"></script>
-    <script src="js/characters/gravity_mage.js?v=4"></script>
-    <script src="js/characters/duelist.js?v=6"></script>
-    <script src="js/characters/anime_roster.js?v=9"></script>
-    <script src="js/potion.js?v=3"></script>
-    <script src="js/maps.js?v=5"></script>
-    <script src="js/match_data.js?v=9"></script>
-    <script src="js/game.js?v=13"></script>
-    <script src="js/main.js?v=12"></script>
+    <script src="js/core.js?v=94d805f54140"></script>
+    <script src="js/input.js?v=c537f1cd3e78"></script>
+    <script src="js/roster.js?v=59486b4c4e64"></script>
+    <script src="js/audio.js?v=41ca4dc2265c"></script>
+    <script src="js/fx.js?v=f37f92daa0d9"></script>
+    <script src="js/projectile_fx.js?v=3813aa19aa61"></script>
+    <script src="js/map_fx.js?v=cb46ca2baf9b"></script>
+    <script src="js/projectile.js?v=e184d811c476"></script>
+    <script src="js/character.js?v=76a91e271439"></script>
+    <script src="js/characters/priest.js?v=f2e2e824f523"></script>
+    <script src="js/characters/devil.js?v=4bba6c80bcb9"></script>
+    <script src="js/characters/fighter.js?v=ecc59404aed1"></script>
+    <script src="js/characters/mage.js?v=5fa7ebcc4374"></script>
+    <script src="js/characters/barbarian.js?v=8347a6aac39e"></script>
+    <script src="js/characters/spearman.js?v=7c401624d591"></script>
+    <script src="js/characters/necromancer.js?v=80cdf14693fb"></script>
+    <script src="js/characters/assassin.js?v=44908c625b78"></script>
+    <script src="js/characters/trapper.js?v=78194ff41aac"></script>
+    <script src="js/characters/broker.js?v=0fba45f005fe"></script>
+    <script src="js/characters/gambler.js?v=ef664d0fea5d"></script>
+    <script src="js/characters/sniper.js?v=eedf789871b7"></script>
+    <script src="js/characters/alchemist.js?v=912865e37cac"></script>
+    <script src="js/characters/guardian.js?v=a0c069609cd8"></script>
+    <script src="js/characters/gravity_mage.js?v=9c5220eadf74"></script>
+    <script src="js/characters/duelist.js?v=763a9bfcf5b0"></script>
+    <script src="js/characters/anime_roster.js?v=8e6235a0bb17"></script>
+    <script src="js/potion.js?v=6fae43791a28"></script>
+    <script src="js/maps.js?v=1a6bcbe02117"></script>
+    <script src="js/match_data.js?v=b7069f857feb"></script>
+    <script src="js/game.js?v=fd5db2feab14"></script>
+    <script src="js/game_feedback.js?v=6136927bc302"></script>
+    <script src="js/game_rules.js?v=15eb75911e7b"></script>
+    <script src="js/game_map.js?v=376ac1f222a4"></script>
+    <script src="js/game_ai.js?v=800110165397"></script>
+    <script src="js/game_render.js?v=f9ae9feeb439"></script>
+    <script src="js/game_training.js?v=d4de96b19131"></script>
+    <script src="js/game_features.js?v=b52c244e9236"></script>
+    <script src="js/progression.js?v=dcfc14fc54c2"></script>
+    <script src="js/modes.js?v=0f7f58899d22"></script>
+    <script src="js/online.js?v=86f96c1e5d46"></script>
+    <script src="js/menus.js?v=06ddb81b889b"></script>
+    <script src="js/main.js?v=44a70b83f9e1"></script>
 </body>
 
 </html>

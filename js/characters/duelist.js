@@ -28,7 +28,7 @@ class Duelist extends Character {
             { name: 'Exodia Piece', type: 'exodia', mana: 0, color: '#FFD700' }
         ];
 
-        this.exodiaPieces = 0; // Collect 5 to win instantly
+        this.exodiaPieces = 0; // Collect 5 for Exodia Obliterate (a big percentage hit, then the count resets)
 
         this.prevAttack1 = false;
         this.prevAttack2 = false;
@@ -40,29 +40,31 @@ class Duelist extends Character {
     }
 
     useUltimate(game) {
+        // While a god is on the field, the ultimate key issues it a command instead.
+        // A command that can't be paid for returns false so it isn't counted as a use.
         if (this.activeGodSummon && this.activeGodSummon.active) {
             const god = this.activeGodSummon;
             if (god.godType === 'obelisk') {
-                if (this.hand.length >= 2) {
-                    this.hand.splice(0, 2);
-                    this.currentCard = this.hand[0] || null;
-                    god.damageBoostTimer = 4;
-                    if (god.performSoulEnergyMax) god.performSoulEnergyMax(game);
-                    if (game.showAnnouncement) game.showAnnouncement('Obelisk: SOUL ENERGY MAX!', '#3b82f6');
-                } else if (game.showAnnouncement) {
-                    game.showAnnouncement('Obelisk needs 2 cards to tribute!', '#93c5fd');
+                if (this.hand.length < 2) {
+                    if (game.showAnnouncement) game.showAnnouncement('Obelisk needs 2 cards to tribute!', '#93c5fd');
+                    return false;
                 }
-                return true; 
+                this.hand.splice(0, 2);
+                this.currentCard = this.hand[0] || null;
+                god.damageBoostTimer = 4;
+                if (god.performSoulEnergyMax) god.performSoulEnergyMax(game);
+                if (game.showAnnouncement) game.showAnnouncement('Obelisk: SOUL ENERGY MAX!', '#3b82f6');
+                return true;
             } else if (god.godType === 'ra') {
-                if (this.health > 15) {
-                    const sacrifice = this.health - 15; 
-                    this.health = 15;
-                    god.raSacrificePower = (god.raSacrificePower || 0) + sacrifice * 2;
-                    if (god.performPhoenixBurn) god.performPhoenixBurn(game, sacrifice);
-                    if (game.showAnnouncement) game.showAnnouncement('Ra: POINT-TO-POINT TRANSFER!', '#facc15');
-                } else if (game.showAnnouncement) {
-                    game.showAnnouncement('Ra needs more Life Points!', '#facc15');
+                if (this.health <= 15) {
+                    if (game.showAnnouncement) game.showAnnouncement('Ra needs more Life Points!', '#facc15');
+                    return false;
                 }
+                const sacrifice = this.health - 15;
+                this.health = 15;
+                god.raSacrificePower = (god.raSacrificePower || 0) + sacrifice * 2;
+                if (god.performPhoenixBurn) god.performPhoenixBurn(game, sacrifice);
+                if (game.showAnnouncement) game.showAnnouncement('Ra: POINT-TO-POINT TRANSFER!', '#facc15');
                 return true;
             } else if (god.godType === 'slifer') {
                 if (this.drawCard()) {
@@ -87,7 +89,6 @@ class Duelist extends Character {
 
         // Safety check: Ensure we have cards (fixes initialization issues)
         if (this.hand.length === 0 && this.drawCooldown <= 0) {
-            console.log("Hand empty, forcing draw...");
             this.drawCard();
         }
 
@@ -104,7 +105,6 @@ class Duelist extends Character {
         if (this.hand.length < this.maxHandSize) {
             const card = this.cardPool[Math.floor(Math.random() * this.cardPool.length)];
             this.hand.push({ ...card }); // Clone card
-            console.log("Drew: " + card.name);
             return true;
         }
         return false;
@@ -124,7 +124,6 @@ class Duelist extends Character {
             const currentIndex = this.currentCard ? this.hand.indexOf(this.currentCard) : -1;
             const nextIndex = (currentIndex + 1) % this.hand.length;
             this.currentCard = this.hand[nextIndex];
-            console.log("Selected: " + this.currentCard.name);
             this.drawCooldown = 0.3;
         }
     }
@@ -168,10 +167,9 @@ class Duelist extends Character {
             p.height = 150;
             p.duration = card.name === 'Dark Magician' ? 300 : 120; // Dark Magician lasts longer
 
-            // Load sprite for the monster
+            // Shared, preloaded sprite for the monster
             if (card.sprite) {
-                p.image = new Image();
-                p.image.src = card.sprite;
+                p.image = Assets.image(card.sprite);
             }
 
             // Give it custom behavior
@@ -185,6 +183,11 @@ class Duelist extends Character {
 
             p.update = function (dt, gameRef) {
                 this.timer += dt;
+                this.duration -= 1;
+                if (this.duration <= 0) {
+                    this.active = false;
+                    return;
+                }
 
                 if (this.monsterName === 'Dark Magician') {
                     // Dark Magician: Ranged attacker - stays still and shoots
@@ -270,8 +273,9 @@ class Duelist extends Character {
                     }
                 }
 
-                // Check bounds
-                if (this.x < -100 || this.x > 1400) {
+                // Check bounds against the actual map (Titan Expanse is much wider than the screen)
+                const worldWidth = gameRef && gameRef.width ? gameRef.width : 1280;
+                if (this.x < -100 || this.x > worldWidth + 100) {
                     this.active = false;
                 }
             };
@@ -295,25 +299,19 @@ class Duelist extends Character {
             };
 
             game.addProjectile(p);
-            console.log("Summoned " + card.name + "!");
 
         } else if (card.type === 'trap' && card.shield) {
-            // Kuriboh - Brief invulnerability with sprite
+            // Kuriboh - Brief invulnerability with sprite (2s of game time)
             this.invulnerable = true;
             this.kuribohActive = true;
-
-            // Load Kuriboh image for shield effect
-            if (!this.kuribohImage) {
-                this.kuribohImage = new Image();
-                this.kuribohImage.src = card.sprite;
-            }
-
-            const self = this;
-            setTimeout(() => {
-                self.invulnerable = false;
-                self.kuribohActive = false;
-            }, 2000);
-            console.log("Kuriboh shields you!");
+            this.kuribohImage = Assets.image(card.sprite);
+            this.kuribohToken = (this.kuribohToken || 0) + 1;
+            const token = this.kuribohToken;
+            this.scheduleAfter(2, () => {
+                if (this.kuribohToken !== token) return; // a newer Kuriboh refreshed the shield
+                this.invulnerable = false;
+                this.kuribohActive = false;
+            }, game);
 
         } else if (card.type === 'spell' && card.reflect) {
             // Mirror Force - Create a reflective barrier
@@ -330,40 +328,33 @@ class Duelist extends Character {
             p.height = 120;
             p.duration = 45;
             game.addProjectile(p);
-            console.log("Mirror Force activated!");
 
         } else if (card.type === 'spell' && card.draw) {
             // Pot of Greed - Draw 2 cards
             this.drawCard();
             this.drawCard();
-            console.log("Pot of Greed! Draw 2 cards!");
 
         } else if (card.type === 'spell' && card.heal) {
             // Monster Reborn - Heal
             this.heal(card.heal);
-            console.log("Monster Reborn heals you!");
 
         } else if (card.type === 'exodia') {
-            // Exodia piece collected!
             this.exodiaPieces++;
-            console.log("Exodia piece! (" + this.exodiaPieces + "/5)");
 
             if (this.exodiaPieces >= 5) {
-                // INSTANT WIN - Deal massive damage
-                console.log("EXODIA OBLITERATE!");
-                const obliterate = new Projectile(
-                    this.x - 200,
-                    0,
-                    0, 0,
-                    this.tag,
-                    '#FFD700',
-                    9999, // Instant kill
-                    'exodia'
-                );
-                obliterate.width = 1600;
-                obliterate.height = 900;
+                // Exodia Obliterate: no longer an instant win. It covers the whole map
+                // (any size) and takes a fixed share of the opponent's max health, then
+                // the pieces are spent.
+                const worldWidth = game.width || 1280;
+                const worldHeight = game.height || 800;
+                const obliterate = new Projectile(0, 0, 0, 0, this.tag, '#FFD700', 1, 'exodia');
+                obliterate.width = worldWidth;
+                obliterate.height = worldHeight;
                 obliterate.duration = 60;
+                obliterate.maxHealthDamage = Duelist.EXODIA_MAX_HEALTH_SHARE;
                 game.addProjectile(obliterate);
+                this.exodiaPieces = 0;
+                if (game.showAnnouncement) game.showAnnouncement('EXODIA, OBLITERATE!', '#facc15');
             }
         }
 
@@ -371,12 +362,9 @@ class Duelist extends Character {
         this.drawCard();
     }
 
-    takeDamage(amount) {
-        if (this.invulnerable) {
-            console.log("Blocked by Kuriboh!");
-            return;
-        }
-        super.takeDamage(amount);
+    receiveDamage(amount) {
+        if (this.invulnerable) return; // Kuriboh absorbs the hit
+        super.receiveDamage(amount);
     }
 
     draw(ctx) {
@@ -422,3 +410,6 @@ class Duelist extends Character {
         });
     }
 }
+
+// Exodia Obliterate deals this share of the opponent's max health (it used to be a 9999-damage instant win).
+Duelist.EXODIA_MAX_HEALTH_SHARE = 0.55;

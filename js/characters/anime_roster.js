@@ -128,7 +128,11 @@ function animeSureHit(game, caster, move) {
 
     const damageDealt = Math.max(0, healthBefore - target.health);
     if (move.onHit) move.onHit(target, caster, game);
-    if (move.knockback) target.x += caster.facingDirection * move.knockback;
+    if (move.knockback) target.applyKnockback(caster.facingDirection * move.knockback);
+    if (damageDealt > 0 && game.getStatsFor) {
+        const stats = game.getStatsFor(caster);
+        if (stats) stats.damageDealt += damageDealt;
+    }
     if (caster.onHit) caster.onHit(target, damage);
     if (game.applyTalentOnHit) game.applyTalentOnHit(caster, target, damageDealt);
     return damageDealt;
@@ -137,7 +141,7 @@ function animeSureHit(game, caster, move) {
 function animeSlash(game, caster, move) {
     const width = move.width || 92;
     const height = move.height || 96;
-    return animeArea(game, caster, {
+    return animeMelee(animeArea(game, caster, {
         x: animeFrontX(caster, width),
         y: caster.y + (move.yOffset || 24),
         width,
@@ -149,7 +153,18 @@ function animeSlash(game, caster, move) {
         knockback: caster.facingDirection * (move.knockback || 32),
         onHit: move.onHit ? target => move.onHit(target, caster, game) : undefined,
         drawDirection: caster.facingDirection
-    });
+    }), caster);
+}
+
+// Melee hitboxes ride along with their owner for their few frames of life.
+function animeMelee(projectile, caster) {
+    if (projectile) {
+        projectile.followOwner = true;
+        projectile.followEntity = caster;
+        projectile._followX = caster.x;
+        projectile._followY = caster.y;
+    }
+    return projectile;
 }
 
 function animeShot(game, caster, move) {
@@ -238,10 +253,10 @@ function animeDelayedArea(game, caster, options, delaySeconds = 1) {
     });
     warning.drawDirection = options.drawDirection;
 
-    window.setTimeout(() => {
+    caster.scheduleAfter(delaySeconds, () => {
         if (!game.running || caster.health <= 0) return;
         animeArea(game, caster, options);
-    }, delaySeconds * 1000);
+    }, game);
 
     return warning;
 }
@@ -309,7 +324,7 @@ function animeSurroundingSwords(game, caster, move) {
     for (let i = 0; i < count; i++) {
         const lane = i - (count - 1) / 2;
         const delay = i * (move.staggerMs || 28);
-        window.setTimeout(() => {
+        caster.scheduleAfter(delay / 1000, () => {
             if (!game.running || caster.health <= 0) return;
             const width = move.width || 46;
             const x = caster.facingDirection === 1 ? caster.x + caster.width : caster.x - width;
@@ -333,7 +348,7 @@ function animeSurroundingSwords(game, caster, move) {
                 homingSpeed: move.homing ? shotSpeed : null,
                 homingTurnRate: move.homingTurnRate || 0.1
             });
-        }, delay);
+        }, game);
     }
 }
 
@@ -522,11 +537,7 @@ class Gojo extends Character {
             type: 'unlimited_void',
             onHit: target => {
                 target.manaLockTimer = Math.max(target.manaLockTimer || 0, 2.5);
-                const oldSpeed = target.speed;
-                target.speed = Math.min(target.speed, 1);
-                window.setTimeout(() => {
-                    if (target.speed <= 1.1) target.speed = oldSpeed;
-                }, 2500);
+                target.addSlow('unlimited_void', 0.18, 2.5);
             }
         };
         animeSureHit(game, this, voidHit);
@@ -590,10 +601,10 @@ class Sukuna extends Character {
         ];
 
         cuts.forEach((cut, index) => {
-            window.setTimeout(() => {
+            this.scheduleAfter(cut.delay / 1000, () => {
                 if (!game.running || this.health <= 0) return;
                 const x = animeFrontX(this, cut.width) + this.facingDirection * cut.x;
-                animeArea(game, this, {
+                animeMelee(animeArea(game, this, {
                     x,
                     y: this.y + cut.y,
                     width: cut.width,
@@ -604,8 +615,8 @@ class Sukuna extends Character {
                     duration: 9,
                     knockback: this.facingDirection * 9,
                     drawDirection: this.facingDirection
-                });
-            }, cut.delay);
+                }), this);
+            }, game);
         });
     }
 
@@ -637,7 +648,7 @@ class Sukuna extends Character {
         const target = this.getOpponent(game);
         const cx = target ? target.x + target.width / 2 : this.x + this.facingDirection * 250;
         for (let i = 0; i < 14; i++) {
-            window.setTimeout(() => {
+            this.scheduleAfter(i * 0.075, () => {
                 if (!game.running) return;
                 const liveTarget = this.getOpponent(game);
                 const hitCenter = liveTarget ? animeCenter(liveTarget) : { x: cx, y: this.y + 70 };
@@ -658,7 +669,7 @@ class Sukuna extends Character {
                     knockback: (Math.random() > 0.5 ? 1 : -1) * 45,
                     owner: 'effect'
                 });
-            }, i * 75);
+            }, game);
         }
         animeSureHit(game, this, {
             damage: 20,
@@ -679,6 +690,10 @@ class Sukuna extends Character {
     draw(ctx) {
         super.draw(ctx);
         if (this.fugaChargeTimer > 0) {
+            if (typeof FX !== 'undefined' && this.anim) {
+                this.drawStatusTag(ctx, 'FUGA', this.x + this.width / 2, this.y - 35, '#fb923c', 12);
+                return;
+            }
             ctx.fillStyle = '#fb923c';
             ctx.font = 'bold 13px Arial';
             ctx.textAlign = 'center';
@@ -696,7 +711,7 @@ class Killua extends Character {
         this.maxMana = 130;
         this.mana = 70;
         this.speed = 7.1;
-        this.baseSpeed = this.speed;
+        this.appliedGodspeedBonus = 0;
         this.godspeedActive = false;
         this.godspeedDamageApplied = false;
         this.prevAttack1 = false;
@@ -706,7 +721,10 @@ class Killua extends Character {
     }
 
     update(keys, game, dt, platforms) {
-        this.speed = this.godspeedActive ? this.baseSpeed + 3.4 : this.baseSpeed;
+        // Godspeed adds +3.4 as a delta, so shop/talent/modifier speed isn't reset every frame.
+        const godspeedBonus = this.godspeedActive ? 3.4 : 0;
+        this.speed += godspeedBonus - (this.appliedGodspeedBonus || 0);
+        this.appliedGodspeedBonus = godspeedBonus;
         if (this.godspeedActive && !this.godspeedDamageApplied) {
             this.damageMultiplier += 0.35;
             this.godspeedDamageApplied = true;
@@ -988,7 +1006,7 @@ class Sinbad extends Character {
                 color: '#bfdbfe',
                 speedBonus: 0.6,
                 damageBoost: 0.05,
-                ability1: { kind: 'shot', cost: 14, color: '#bfdbfe', damage: 22, type: 'valefor_ice_mirror', width: 52, height: 52, speed: 13, aim: true, knockback: 22, onHit: target => { target.speed = Math.max(2, target.speed - 1.2); window.setTimeout(() => target.speed += 1.2, 1600); } },
+                ability1: { kind: 'shot', cost: 14, color: '#bfdbfe', damage: 22, type: 'valefor_ice_mirror', width: 52, height: 52, speed: 13, aim: true, knockback: 22, onHit: target => { target.addSlow('valefor_ice', 0.78, 1.6); } },
                 ability2: { kind: 'field', cost: 36, color: 'rgba(191, 219, 254, 0.48)', damage: 30, type: 'valefor_frost_prison', width: 310, height: 240, duration: 34, onHit: target => { target.vy = Math.min(target.vy, -8); } }
             },
             {
@@ -1012,8 +1030,8 @@ class Sinbad extends Character {
                 ability2: { kind: 'field', cost: 40, color: 'rgba(244, 114, 182, 0.48)', damage: 18, type: 'zepar_domination', width: 340, height: 260, duration: 36, onHit: target => { target.invertedControlsTimer = Math.max(target.invertedControlsTimer || 0, 2.2); } }
             }
         ];
-        this.loadSprite();
-        this.image.src = this.normalSprite;
+        this.appliedFormSpeed = 0;
+        this.image = Assets.image(this.normalSprite);
     }
 
     getCurrentKit() {
@@ -1026,8 +1044,10 @@ class Sinbad extends Character {
     }
 
     update(keys, game, dt, platforms) {
+        // Apply the djinn's speed bonus as a delta so shop/talent/modifier speed is kept.
         const formSpeed = this.activeDjinn ? this.activeDjinn.speedBonus : 0;
-        this.speed = this.baseSpeed + formSpeed;
+        this.speed += formSpeed - (this.appliedFormSpeed || 0);
+        this.appliedFormSpeed = formSpeed;
         super.update(keys, game, dt, platforms);
         this.gainMana((this.activeDjinn ? 13 : 9) * dt);
 
@@ -1040,7 +1060,7 @@ class Sinbad extends Character {
                 if (this.activeDjinn) this.damageMultiplier = Math.max(0.1, this.damageMultiplier - (this.activeDjinn.damageBoost || 0));
                 this.activeDjinn = null;
                 this.djinnTimer = 0;
-                this.image.src = this.normalSprite;
+                this.image = Assets.image(this.normalSprite);
             }
         }
 
@@ -1078,7 +1098,7 @@ class Sinbad extends Character {
         this.activeDjinn = this.djinnForms[Math.floor(Math.random() * this.djinnForms.length)];
         this.djinnTimer = 12;
         this.damageMultiplier += this.activeDjinn.damageBoost || 0;
-        if (this.activeDjinn.sprite) this.image.src = this.activeDjinn.sprite;
+        if (this.activeDjinn.sprite) this.image = Assets.image(this.activeDjinn.sprite);
 
         if (game.showAnnouncement) game.showAnnouncement(this.activeDjinn.label, this.activeDjinn.color);
         this.fireRadialUltimate(game, 12, 7, 10, this.activeDjinn.color, 'djinn_equip_spark', 24, 36);
@@ -1087,7 +1107,41 @@ class Sinbad extends Character {
 
     draw(ctx) {
         super.draw(ctx);
-        if (this.activeDjinn) {
+        if (this.activeDjinn && typeof FX !== 'undefined' && this.anim) {
+            const cx = this.x + this.width / 2;
+            const cy = this.y + this.height / 2;
+            const t = this.anim.time;
+            const color = this.activeDjinn.color;
+            const radius = 62 + Math.sin(this.djinnTimer * 5) * 4;
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            FX.drawGlow(ctx, cx, cy, radius * 1.3, color, 0.22);
+            ctx.strokeStyle = FX.rgba(color, 0.85);
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(t * 1.4);
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            for (let i = 0; i < 12; i++) {
+                const angle = (i / 12) * Math.PI * 2;
+                ctx.moveTo(Math.cos(angle) * (radius - 8), Math.sin(angle) * (radius - 8));
+                ctx.lineTo(Math.cos(angle) * (radius + 6), Math.sin(angle) * (radius + 6));
+            }
+            ctx.stroke();
+            ctx.restore();
+            ctx.setLineDash([6, 10]);
+            ctx.lineDashOffset = -t * 40;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius * 0.82, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+            this.drawStatusTag(ctx, `${this.activeDjinn.name} ${Math.ceil(this.djinnTimer)}s`, cx, this.y - 34, color, 12);
+        } else if (this.activeDjinn) {
             ctx.save();
             ctx.globalAlpha = 0.8;
             ctx.strokeStyle = this.activeDjinn.color;
@@ -1169,7 +1223,7 @@ class Mahoraga extends Character {
         this.strikeCooldown = 0.75;
     }
 
-    takeDamage(amount) {
+    receiveDamage(amount) {
         const type = this.incomingDamageType || 'basic_attack';
         this.lastHitType = type;
         this.ignoredIncomingDamageType = null;
@@ -1178,7 +1232,7 @@ class Mahoraga extends Character {
             this.ignoredIncomingDamageType = type;
             return;
         }
-        super.takeDamage(amount);
+        super.receiveDamage(amount);
         if (this.health <= 0) {
             this.health = 0;
             return;
@@ -1268,10 +1322,10 @@ class Mahoraga extends Character {
             Assassin: [{ type: 'stab', damage: 8 }],
             Trapper: [{ type: 'trap', damage: 40 }, { type: 'explosion', damage: 25 }],
             Broker: [{ type: 'swipe', damage: 12 }, { type: 'product', damage: 8 }],
-            Sniper: [{ type: 'snipe', damage: 1998 }],
+            Sniper: [{ type: 'snipe', damage: 45 }],
             Alchemist: [{ type: 'bullet', damage: 10 }, { type: 'acid', damage: 15 }],
-            Guardian: [{ type: 'basic_attack', damage: 40 }],
-            GravityMage: [{ type: 'gravity_surge', damage: 10 }, { type: 'basic_attack', damage: 80 }],
+            Guardian: [{ type: 'shield_dash', damage: 40 }],
+            GravityMage: [{ type: 'gravity_surge', damage: 10 }, { type: 'crushing_fall', damage: 80 }],
             Duelist: [{ type: 'monster', damage: 40 }, { type: 'card_barrage', damage: 25 }],
             Gojo: [{ type: 'gojo_blue', damage: 0 }, { type: 'gojo_red', damage: 24 }],
             Sukuna: [{ type: 'sukuna_slash', damage: 24 }, { type: 'fuga_arrow', damage: 48 }],
@@ -1326,6 +1380,12 @@ class Mahoraga extends Character {
 
     draw(ctx) {
         super.draw(ctx);
+        if (typeof FX !== 'undefined' && this.anim) {
+            const cx = this.x + this.width / 2;
+            if (this.adaptingType) this.drawStatusTag(ctx, `ADAPT ${this.adaptationHits}/7`, cx, this.y - 78, '#e5e7eb', 11);
+            if (this.adaptedTypes.size > 0) this.drawStatusTag(ctx, `IMMUNE ${this.adaptedTypes.size}`, cx, this.y - 94, '#fde68a', 11);
+            return;
+        }
         ctx.save();
         ctx.fillStyle = '#e5e7eb';
         ctx.font = 'bold 12px Arial';
@@ -1499,16 +1559,8 @@ class Vader extends Character {
 
         if (state.tick >= 0.34) {
             state.tick = 0;
-            const damage = game.scaleDamageForSpeed ? game.scaleDamageForSpeed(5.5 * this.damageMultiplier, this.tag) : 5.5 * this.damageMultiplier;
-            const healthBefore = target.health;
-            target.incomingDamageType = 'force_choke';
-            target.takeDamage(damage);
-            target.incomingDamageType = null;
-            const dealt = Math.max(0, healthBefore - target.health);
-            if (dealt > 0) {
-                if (this.onHit) this.onHit(target, dealt);
-                if (game.applyTalentOnHit) game.applyTalentOnHit(this, target, dealt);
-            }
+            const dealt = game.dealDamage(this, target, 5.5 * this.damageMultiplier, { type: 'force_choke' });
+            if (dealt > 0 && this.onHit) this.onHit(target, dealt);
         }
 
         if (game.p2IsNPC && target.tag === 'p2') {
@@ -1705,7 +1757,7 @@ var Gilgamesh = defineAnimeClass({
     startMana: 100,
     speed: 5.8,
     ability1: { kind: 'volley', cost: 22, color: '#facc15', damage: 13, type: 'gate_sword', count: 5, speed: 15, width: 36, height: 12 },
-    ability2: { kind: 'shot', cost: 40, color: '#f59e0b', damage: 24, type: 'enkidu_chain', width: 170, height: 22, speed: 13, aim: true, onHit: target => { const oldSpeed = target.speed; target.speed = Math.max(2, target.speed - 2); window.setTimeout(() => { target.speed = Math.max(target.speed, oldSpeed); }, 1800); } },
+    ability2: { kind: 'shot', cost: 40, color: '#f59e0b', damage: 24, type: 'enkidu_chain', width: 170, height: 22, speed: 13, aim: true, onHit: target => { target.addSlow('enkidu_chain', 0.65, 1.8); } },
     ultimateName: 'Enuma Elish',
     ultimateColor: '#facc15',
     ultimate: { kind: 'beam', color: 'rgba(250, 204, 21, 0.75)', damage: 90, type: 'ea_beam', width: 1280, height: 96, duration: 26, knockback: 150 }
@@ -1810,7 +1862,8 @@ class HassanClone extends Character {
         this.facingDirection = source.facingDirection;
         this.ability1Cooldown = 0;
         this.ability2Cooldown = 0;
-        this.image.src = 'imges/assassinzero.png';
+        this.game = source.game;
+        this.manaGainMultiplier = source.manaGainMultiplier ?? 1;
     }
 
     update(dt, game) {
@@ -1829,6 +1882,7 @@ class HassanClone extends Character {
         }
     }
 }
+HassanClone.spriteKey = 'AssassinZero';
 
 class AssassinZero extends Character {
     constructor(x, y, color) {
@@ -1870,17 +1924,17 @@ class AssassinZero extends Character {
         if (game.showAnnouncement) game.showAnnouncement('Counter Stance', '#94a3b8');
     }
 
-    takeDamage(amount) {
+    receiveDamage(amount) {
         if (this.counterTimer > 0) {
-            const game = this.currentGame;
+            const game = this.currentGame || this.game;
             const target = game ? this.getOpponent(game) : null;
             if (target && game) {
-                animeSlash(game, this, { color: '#94a3b8', damage: 36, type: 'counter_cut', width: 150, height: 90, knockback: this.facingDirection * 55 });
+                animeSlash(game, this, { color: '#94a3b8', damage: 36, type: 'counter_cut', width: 150, height: 90, knockback: 55 });
             }
             this.counterTimer = 0;
             return;
         }
-        super.takeDamage(amount);
+        super.receiveDamage(amount);
     }
 
     useUltimate(game) {
@@ -1894,7 +1948,24 @@ class AssassinZero extends Character {
 
     draw(ctx) {
         super.draw(ctx);
-        if (this.counterTimer > 0) {
+        if (this.counterTimer > 0 && typeof FX !== 'undefined' && this.anim) {
+            // Counter stance: a cold, rotating guard ring.
+            const cx = this.x + this.width / 2;
+            const cy = this.y + this.height / 2;
+            const t = this.anim.time;
+            ctx.save();
+            ctx.globalCompositeOperation = 'lighter';
+            FX.drawGlow(ctx, cx, cy, this.height * 0.65, '#cbd5e1', 0.18 + 0.08 * Math.sin(t * 10));
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.85)';
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([14, 10]);
+            ctx.lineDashOffset = -t * 70;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, this.width * 0.85, this.height * 0.6, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+        } else if (this.counterTimer > 0) {
             ctx.strokeStyle = '#94a3b8';
             ctx.lineWidth = 4;
             ctx.strokeRect(this.x - 6, this.y - 6, this.width + 12, this.height + 12);
@@ -1994,26 +2065,27 @@ window.AnimeCharacterInfo = {
     BerserkerStayNight: { passive: 'Passive: Full super bar revives on death.', a1: 'Axe Smash (6)', a2: 'Leap Slam (30)' }
 };
 
-window.addAnimeCharacterButtons = function addAnimeCharacterButtons() {
-    ['p1-select', 'p2-select'].forEach(selectId => {
-        const select = document.getElementById(selectId);
-        const info = select ? select.querySelector('.char-info') : null;
-        if (!select || !info) return;
-
-        AnimeCharacterNames.forEach(className => {
-            if (select.querySelector(`.char-btn[data-char="${className}"]`)) return;
-            const btn = document.createElement('div');
-            btn.className = 'char-btn anime-char';
-            btn.setAttribute('data-char', className);
-            btn.textContent = AnimeDisplayNames[className] || className;
-            select.insertBefore(btn, info);
+// The crossover pack registers its fighters with the shared roster (js/roster.js);
+// the character grid on the select screen is built from that list.
+if (typeof Roster !== 'undefined') {
+    const animeClasses = {
+        Gojo, Sukuna, Killua, Knuckle, Sinbad, Aladdin, Alibaba, Mahoraga, Escanor, Saber, Archer,
+        Lancer, Gilgamesh, RiderZero, RiderStayNight, CasterZero, CasterStayNight, AssassinZero,
+        AssassinStayNight, BerserkerZero, BerserkerStayNight, Vader
+    };
+    AnimeCharacterNames.forEach(key => {
+        Roster.register({
+            key,
+            name: AnimeDisplayNames[key] || key,
+            resolve: () => animeClasses[key],
+            // Sinbad's base sprite is his Baal look (see the Sinbad constructor).
+            sprite: key === 'Sinbad' ? 'imges/baal.png' : `imges/${key.toLowerCase()}.png`,
+            crossover: true,
+            role: 'Crossover',
+            difficulty: 'Hard',
+            stats: { hp: 3, mana: 4, speed: 4, range: 4, damage: 4, scaling: 4 },
+            info: window.AnimeCharacterInfo[key] || null
         });
-
-        const npcToggle = select.querySelector('.npc-toggle');
-        if (selectId === 'p2-select' && npcToggle) {
-            select.insertBefore(npcToggle, info);
-        }
     });
-
-    document.querySelectorAll('.char-btn[data-char="Duelist"]').forEach(btn => btn.classList.add('anime-char'));
-};
+    Roster.addSprites(['imges/valefor.png', 'imges/focalor.png', 'imges/zepar.png']);
+}

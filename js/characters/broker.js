@@ -44,7 +44,6 @@ class Broker extends Character {
             const levelsGained = Math.max(1, Math.floor(this.mana / 45));
             this.dealerLevel = Math.min(this.maxDealerLevel, this.dealerLevel + levelsGained);
             this.mana = 0; // Consume all mana
-            console.log(`${this.tag} Leveled up! Level: ${this.dealerLevel}`);
 
             // Visual feedback
             const p = new Projectile(this.x, this.y, 0, 0, this.tag, 'lime', 0, 'level_up');

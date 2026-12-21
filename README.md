@@ -1,5 +1,47 @@
 # Mana Brawl
 
+Open `index.html` in a browser to play. Standard Play supports best-of-three, best-of-five, single-round and endless matches with each fighter's original kit. Talents and purchasable power upgrades are available in Party Draft and Roguelike progression. Story Mode offers boss routes and difficulty selection.
+
+### Other Modes
+
+- Quick Fight and Training with a configurable dummy, hitbox display and practice goals.
+- Party Draft with talents and the round shop.
+- Roguelike with three lives, ten stages and randomized talent or relic rewards.
+- Boss Rush, Survival, and Daily Challenge.
+- Tag Team with three fighters per side and a four-fighter Tournament bracket.
+- Online Private Room with direct browser-to-browser controls and arena streaming.
+
+Achievements and fighter mastery are saved in your browser. Mastery levels unlock cosmetic tints. Challenge results show the route, earned powers, and remaining lives. Tag Team displays the active fighter and reserve health, and match highlights can be paused, scrubbed, and played at different speeds.
+
+### Controls
+
+| Action | Player 1 | Player 2 |
+| --- | --- | --- |
+| Move | A / D | Left / Right |
+| Jump / Drop | W / S | Up / Down |
+| Abilities | F / G | K / L |
+| Ultimate | R | O |
+
+Double-tap either movement direction to dodge. In Tag Team, hold Down and both ability keys to switch to the next surviving fighter. The same actions work on a gamepad.
+
+Press Escape or gamepad Start to pause and view the move list. Open Settings from the title screen or pause menu to change controls, audio, and visual preferences.
+
+### Online private rooms
+
+1. Both players open Other Modes and choose Online Private Room.
+2. The host chooses Create Room and shares the generated invitation code with the guest.
+3. The guest pastes it, chooses Join Room, and sends their answer code back.
+4. The host pastes the answer, chooses Accept Answer, selects the arena and timer, and starts the fight when both browsers connect.
+
+The guest uses Player 1 controls on their own device. Rooms use WebRTC direct connections. Some network configurations require a relay service for internet play.
+
+### Development
+
+- `npm run build` refreshes asset URLs with content-based version numbers. Run this after editing JavaScript or CSS, before publishing.
+- `npm test` runs gameplay regression tests using Node.js.
+- `npm run check` verifies that the asset versions are up to date.
+- Run `npm install` and `npx playwright install chromium` once, then `npm run test:browser` to run the headless browser smoke test. Set `MANABRAWL_TEST_ONLINE=1` in the environment to include a two-browser WebRTC room test.
+
 ## How to Host on GitHub Pages
 
 1.  **Upload Files**: Upload all the files in this folder to a GitHub repository.

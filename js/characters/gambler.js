@@ -55,7 +55,7 @@ class Gambler extends Character {
     }
 
     transformToClass(className) {
-        const TargetClass = charMap[className];
+        const TargetClass = Roster.classFor(className);
         if (!TargetClass || className === 'Gambler') return false;
 
         const transformed = new TargetClass(this.x, this.y, this.color);
@@ -66,6 +66,11 @@ class Gambler extends Character {
         transformed.grounded = this.grounded;
         transformed.facingDirection = this.facingDirection;
         transformed.tag = this.tag;
+        // The borrowed body shares the match context (timers, mana modifiers) but not the
+        // event bus: damage/heal events are reported once, by this Gambler.
+        transformed.game = this.game;
+        transformed.manaGainMultiplier = this.manaGainMultiplier;
+        transformed.statusEffects = this.statusEffects;
         this.applyTalentEffectsToForm(transformed);
         transformed.infiniteManaTimer = this.infiniteManaTimer || 0;
         transformed.ultimateImmunityTimer = this.ultimateImmunityTimer || 0;
@@ -79,7 +84,21 @@ class Gambler extends Character {
         this.className = className;
 
         this.syncStateFromForm();
+        this.playFormSwapFx(className);
         return true;
+    }
+
+    // Cosmetic puff when the roulette swaps bodies.
+    playFormSwapFx(label) {
+        const fx = typeof FX !== 'undefined' ? FX.active : null;
+        if (!fx) return;
+        const cx = this.x + this.width / 2;
+        const cy = this.y + this.height / 2;
+        fx.poof(cx, cy, 'rgb(244, 114, 182)', 60);
+        fx.ring(cx, cy, 10, 120, '#f472b6', 0.4, { width: 5 });
+        fx.star(cx, cy, 110, '#fde047', 0.3, 10);
+        fx.sparks(cx, cy, '#facc15', 14, { speedMin: 160, speedMax: 460 });
+        fx.text(cx, this.y - 30, String(label).toUpperCase(), '#f9a8d4', { size: 22, life: 1 });
     }
 
     applyTalentEffectsToForm(form) {
@@ -134,6 +153,8 @@ class Gambler extends Character {
         this.mana = refillMana ? this.maxMana : Math.min(this.mana, this.maxMana);
 
         this.loadSprite();
+        this._fxTeleported = true;
+        this.playFormSwapFx('Gambler');
     }
 
     syncStateToForm() {
@@ -151,6 +172,11 @@ class Gambler extends Character {
         this.jackpotForm.infiniteManaTimer = this.infiniteManaTimer || 0;
         this.jackpotForm.ultimateImmunityTimer = this.ultimateImmunityTimer || 0;
         this.jackpotForm.gamblerJackpotTimer = this.gamblerJackpotTimer || 0;
+        // Slows, knockback and hitstun land on this Gambler; the form is what actually moves.
+        this.jackpotForm.statusEffects = this.statusEffects;
+        this.jackpotForm.knockbackVx = this.knockbackVx || 0;
+        this.jackpotForm.hitstunTimer = this.hitstunTimer || 0;
+        this.jackpotForm.invertedControlsTimer = this.invertedControlsTimer || 0;
     }
 
     updateJackpotForm(keys, game, dt, platforms) {
@@ -216,15 +242,19 @@ class Gambler extends Character {
         this.gamblerJackpotTimer = this.jackpotForm.gamblerJackpotTimer || 0;
         this.spriteFlipped = this.jackpotForm.spriteFlipped || false;
         this.image = this.jackpotForm.image;
+        this.knockbackVx = this.jackpotForm.knockbackVx || 0;
+        this.invertedControlsTimer = this.jackpotForm.invertedControlsTimer || 0;
     }
 
-    takeDamage(amount) {
+    receiveDamage(amount) {
         if (this.currentClass && this.jackpotForm) {
+            this.jackpotForm.incomingDamageType = this.incomingDamageType;
             this.jackpotForm.takeDamage(amount);
+            this.jackpotForm.incomingDamageType = null;
             this.syncStateFromForm();
             return;
         }
-        super.takeDamage(amount);
+        super.receiveDamage(amount);
     }
 
     onHit(target, damage) {
@@ -245,7 +275,7 @@ class Gambler extends Character {
         if (this.currentClass) return;
 
         if (this.spendMana(30)) {
-            const classes = Object.keys(charMap).filter(c => c !== 'Gambler');
+            const classes = Roster.keys({ includeCrossover: game.includeCrossover }).filter(c => c !== 'Gambler');
             const randomClassName = classes[Math.floor(Math.random() * classes.length)];
             this.transformToClass(randomClassName);
         }
@@ -258,7 +288,7 @@ class Gambler extends Character {
             if (Math.random() > 0.5) {
                 const missingHealth = Math.max(0, this.maxHealth - this.health);
                 if (missingHealth > 0) {
-                    this.health += Math.floor(Math.random() * missingHealth) + 1;
+                    this.heal(Math.floor(Math.random() * missingHealth) + 1);
                 }
             } else {
                 this.mana = Math.floor(Math.random() * this.maxMana) + 1;
@@ -271,6 +301,18 @@ class Gambler extends Character {
             this.jackpotForm.draw(ctx);
         } else {
             super.draw(ctx);
+        }
+        if (this.koPose) return;
+
+        if (typeof FX !== 'undefined' && FX.active) {
+            this.drawStatusTag(ctx, this.className, this.x + this.width / 2, this.y - 16, this.currentClass ? '#f9a8d4' : '#e2e8f0', 12);
+            if (this.currentClass && this.jackpotTimer > 0) {
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+                ctx.fillRect(this.x, this.y - 5, this.width, 5);
+                ctx.fillStyle = '#facc15';
+                ctx.fillRect(this.x + 1, this.y - 4, Math.max(0, (this.jackpotTimer / 10) * this.width - 2), 3);
+            }
+            return;
         }
 
         ctx.fillStyle = 'white';

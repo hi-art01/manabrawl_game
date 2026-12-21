@@ -58,6 +58,10 @@ class Turret {
     }
 
     draw(ctx) {
+        if (typeof FX !== 'undefined' && FX.active) {
+            this.drawStyled(ctx);
+            return;
+        }
         ctx.fillStyle = this.color;
         // Base
         ctx.fillRect(this.x, this.y + 20, this.width, 20);
@@ -86,6 +90,73 @@ class Turret {
         ctx.fillRect(this.x, this.y - 10, this.width, 4);
         ctx.fillStyle = '#f1c40f';
         ctx.fillRect(this.x, this.y - 10, this.width * (this.lifeTimer / 10.0), 4);
+    }
+
+    // Cosmetic redraw: riveted metal body, aiming barrel and a muzzle flash right after each shot.
+    drawStyled(ctx) {
+        const cx = this.x + this.width / 2;
+        const t = FX.now;
+        ctx.save();
+        const metal = ctx.createLinearGradient(0, this.y + 20, 0, this.y + 40);
+        metal.addColorStop(0, '#cbd5e1');
+        metal.addColorStop(0.5, '#64748b');
+        metal.addColorStop(1, '#334155');
+        ctx.fillStyle = metal;
+        ctx.beginPath();
+        ctx.moveTo(this.x + 5, this.y + 22);
+        ctx.lineTo(this.x + this.width - 5, this.y + 22);
+        ctx.lineTo(this.x + this.width, this.y + 40);
+        ctx.lineTo(this.x, this.y + 40);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.6)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#e2e8f0';
+        [8, 19, 30].forEach(dx => ctx.fillRect(this.x + dx, this.y + 33, 2, 2));
+
+        const head = ctx.createRadialGradient(cx - 4, this.y + 9, 2, cx, this.y + 15, 14);
+        head.addColorStop(0, '#f8fafc');
+        head.addColorStop(1, '#475569');
+        ctx.fillStyle = head;
+        ctx.beginPath();
+        ctx.arc(cx, this.y + 15, 11, Math.PI, 0);
+        ctx.lineTo(cx + 11, this.y + 24);
+        ctx.lineTo(cx - 11, this.y + 24);
+        ctx.closePath();
+        ctx.fill();
+
+        let angle = this.facingDirection === 1 ? 0 : Math.PI;
+        if (this.target) {
+            angle = Math.atan2(
+                this.target.y + this.target.height / 2 - (this.y + 12),
+                this.target.x + this.target.width / 2 - (this.x + this.width / 2)
+            );
+        }
+        ctx.save();
+        ctx.translate(this.x + 20, this.y + 12);
+        ctx.rotate(angle);
+        const recoil = this.fireTimer < 0.1 ? (1 - this.fireTimer / 0.1) * 4 : 0;
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(-recoil, -4, 24, 8);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(20 - recoil, -5, 6, 10);
+        if (this.fireTimer < 0.08) {
+            ctx.globalCompositeOperation = 'lighter';
+            FX.drawGlow(ctx, 30, 0, 20, '#fde047', 1 - this.fireTimer / 0.08, true);
+        }
+        ctx.restore();
+
+        ctx.fillStyle = Math.sin(t * 8) > 0 ? '#4ade80' : '#166534';
+        ctx.beginPath();
+        ctx.arc(cx, this.y + 28, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+        ctx.fillRect(this.x, this.y - 11, this.width, 6);
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(this.x + 1, this.y - 10, Math.max(0, (this.width - 2) * (this.lifeTimer / 10.0)), 4);
+        ctx.restore();
     }
 }
 
@@ -118,7 +189,6 @@ class Alchemist extends Character {
             const target = (this.tag === 'p1') ? game.player2 : game.player1;
             const turret = new Turret(this.x, this.y + this.height - 40, this.tag, target);
             game.minions.push(turret);
-            console.log("Alchemist deployed turret!");
         }
     }
 

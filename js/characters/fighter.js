@@ -4,7 +4,7 @@ class Fighter extends Character {
         this.maxMana = 60;
         this.mana = 0;
         this.comboCount = 0;
-        this.lastAttackTime = 0;
+        this.comboTimer = 0; // seconds of game time left before the combo resets
         this.attackCooldown = 0;
         this.prevAttack1 = false;
         this.prevAttack2 = false;
@@ -13,10 +13,10 @@ class Fighter extends Character {
     update(keys, game, dt, platforms) {
         super.update(keys, game, dt, platforms);
 
-        // Reset combo if too slow (1 second window)
-        if (Date.now() - this.lastAttackTime > 1000 && this.comboCount > 0) {
-            this.comboCount = 0;
-            console.log("Combo Reset");
+        // Reset combo if too slow (1 second window, measured in game time so pauses don't break it)
+        if (this.comboTimer > 0) {
+            this.comboTimer -= dt;
+            if (this.comboTimer <= 0) this.comboCount = 0;
         }
 
         if (this.attackCooldown > 0) this.attackCooldown -= dt;
@@ -33,7 +33,7 @@ class Fighter extends Character {
         if (this.attackCooldown > 0) return;
 
         this.comboCount++;
-        this.lastAttackTime = Date.now();
+        this.comboTimer = 1;
         this.attackCooldown = 0.4; // Slightly faster fire rate
 
         const dir = this.facingDirection;
@@ -52,7 +52,6 @@ class Fighter extends Character {
                 'steal'
             ));
             this.comboCount = 0;
-            console.log("Tracer Shot!");
         } else {
             // Normal Shot
             game.addProjectile(new Projectile(
@@ -64,7 +63,6 @@ class Fighter extends Character {
                 8,
                 'normal'
             ));
-            console.log("Shoot!");
         }
     }
 
@@ -75,9 +73,9 @@ class Fighter extends Character {
             const xPos = this.x + (dir === 1 ? this.width : 0);
             const yPos = this.y + 40;
 
-            // Fire 3 shots in quick succession
+            // Fire 3 shots 0.1s apart (game time)
             for (let i = 0; i < 3; i++) {
-                setTimeout(() => {
+                this.scheduleAfter(i * 0.1, () => {
                     if (this.health > 0) { // Only fire if still alive
                         const bullet = new Projectile(
                             xPos, yPos,
@@ -92,9 +90,8 @@ class Fighter extends Character {
                         bullet.height = 8;
                         game.addProjectile(bullet);
                     }
-                }, i * 100); // 100ms delay between shots
+                }, game);
             }
-            console.log("Rapid Fire!");
         }
     }
 }

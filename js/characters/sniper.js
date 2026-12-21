@@ -41,11 +41,11 @@ class Sniper extends Character {
             this.spendMana(100);
 
             const dir = this.facingDirection;
-            const roll = Math.random();
-            const isInstakill = roll < 1 / 3; // Strict 1/3
-            const damage = (isInstakill ? 999 : 5) * this.damageMultiplier; // Low damage on miss
-
-            console.log(`Sniper roll: ${roll.toFixed(2)} - ${isInstakill ? "CRIT!" : "Normal"}`);
+            // 1 in 3 shots is a critical. A critical only executes a target already below
+            // Sniper.EXECUTE_THRESHOLD of their max health; otherwise it hits for a big share
+            // of max health (armour and blocks still apply). It used to kill outright from full.
+            const isCritical = Math.random() < 1 / 3;
+            const damage = (isCritical ? 0 : 5) * this.damageMultiplier; // Low damage on a normal shot
 
             const p = new Projectile(
                 this.x + (dir === 1 ? this.width : -100),
@@ -53,32 +53,26 @@ class Sniper extends Character {
                 dir * 50, // Extremely fast
                 0,
                 this.tag,
-                isInstakill ? 'red' : 'yellow',
+                isCritical ? 'red' : 'yellow',
                 damage,
                 'snipe'
             );
             p.width = 100;
             p.height = 4;
             p.duration = 40;
-            p.instantKill = isInstakill;
-
-            if (isInstakill) {
-                p.onHit = (target) => {
-                    target.health = 0;
-                    target.ultimateReady = false;
-                    target.ultimateCharge = 0;
-                    target.ultimateImmunityTimer = 0;
-                };
-            } else {
-                p.onHit = (target) => {
-                    target.vy = -15; // Shoot up in air
-                };
+            if (isCritical) {
+                p.critical = true;
+                p.executeBelow = Sniper.EXECUTE_THRESHOLD;
+                p.maxHealthDamage = Sniper.CRIT_MAX_HEALTH_SHARE;
             }
+            p.onHit = (target) => {
+                target.vy = -15; // Shoot up in air
+            };
 
             game.addProjectile(p);
 
-            // Visual effect for insta-kill attempt
-            if (isInstakill) {
+            // Visual effect for a critical shot
+            if (isCritical) {
                 const flash = new Projectile(this.x, this.y, 0, 0, this.tag, 'rgba(255,0,0,0.5)', 0, 'flash');
                 flash.width = game.width;
                 flash.height = game.height;
@@ -111,8 +105,10 @@ class Sniper extends Character {
             trail2.height = this.height;
             trail2.duration = 10;
             game.addProjectile(trail2);
-
-            console.log("Blink Dash!");
         }
     }
 }
+
+// Snipe balance: criticals execute only below this share of max health, else deal this share of max health.
+Sniper.EXECUTE_THRESHOLD = 0.35;
+Sniper.CRIT_MAX_HEALTH_SHARE = 0.4;

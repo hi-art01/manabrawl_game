@@ -85,7 +85,6 @@ class Assassin extends Character {
             this.originalColor = this.color;
             this.color = 'rgba(0, 0, 0, 0.2)'; // Very transparent
 
-            console.log("Assassin Vanished!");
         }
     }
 

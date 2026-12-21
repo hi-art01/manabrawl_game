@@ -66,7 +66,6 @@ class Devil extends Character {
             this.pactCooldown = 10.0; // 10 second cooldown
             this.damageMultiplier += 0.5;
             this.takeDamage(10); // Sacrifice health? "devil" theme.
-            console.log("Devil Dark Pact: Damage Multiplier is now " + this.damageMultiplier);
         }
     }
 }

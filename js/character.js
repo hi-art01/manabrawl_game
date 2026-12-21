@@ -38,8 +38,18 @@ class Character {
             ability2: 0
         };
 
+        // Timed status effects (slows, vulnerability) keyed by source so re-applying refreshes instead of stacking.
+        this.statusEffects = {};
+        // Knockback is a decaying push (px per step) plus a short hitstun, never a teleport.
+        this.knockbackVx = 0;
+        this.hitstunTimer = 0;
+        // Set by the Game for the two fighters: event bus, mana-gain modifier and a back reference.
+        this.events = null;
+        this.manaGainMultiplier = 1;
+        this.game = null;
+
         // Sprite Support
-        this.image = new Image();
+        this.image = null;
         this.loadSprite();
         this.applyMinimumAbilityCooldowns();
     }
@@ -62,32 +72,50 @@ class Character {
         });
     }
 
-    loadSprite() {
-        const mapping = {
-            'Priest': 'priest.png',
-            'Devil': 'devil.png',
-            'Fighter': 'fighter.png',
-            'Mage': 'mage.png',
-            'Barbarian': 'barbarian.png',
-            'Spearman': 'Spearman.png',
-            'Necromancer': 'necromancer.png',
-            'Assassin': 'assassin.png',
-            'Trapper': 'traper.png',
-            'Broker': 'broker.png',
-            'Gambler': 'gambler.png',
-            'Sniper': 'sniper.png',
-            'Alchemist': 'alchemist.png',
-            'Guardian': 'guardian.png',
-            'GravityMage': 'gravity_mage.png',
-            'Duelist': 'duelist.png',
-            'Vader': 'vader.png'
-        };
-        const name = this.className || this.constructor.name;
-        const fileName = mapping[name] || (name.toLowerCase() + '.png');
-        this.image.src = 'imges/' + fileName;
+    getClassKey() {
+        return this.className || this.constructor.spriteKey || this.constructor.name;
     }
 
+    loadSprite() {
+        // One shared, preloaded Image per sprite file (see js/core.js Assets and js/roster.js).
+        const path = typeof Roster !== 'undefined'
+            ? Roster.spritePath(this.getClassKey())
+            : `imges/${this.getClassKey().toLowerCase()}.png`;
+        this.image = typeof Assets !== 'undefined' ? Assets.image(path) : Object.assign(new Image(), { src: path });
+    }
+
+    // Public damage entry point. Subclasses customise receiveDamage(); this wrapper measures
+    // what actually happened and reports it on the event bus (damaged / dodged / blocked).
     takeDamage(amount) {
+        if (this.evadeTimer > 0 && amount > 0) {
+            this.dodgeTextTimer = 0.45;
+            if (this.events) this.events.emit('dodged', { player: this, type: this.incomingDamageType || 'direct' });
+            return;
+        }
+        const healthBefore = this.health;
+        const damageType = this.incomingDamageType || 'direct';
+        const adaptedBefore = this.ignoredIncomingDamageType;
+        const body = this.jackpotForm || this;
+        const dodgeBefore = body.dodgeTextTimer || 0;
+        const result = this.receiveDamage(amount);
+        if (!this.events) return result;
+
+        const damageTaken = Math.max(0, healthBefore - this.health);
+        if (damageTaken > 0) {
+            this.events.emit('damaged', { player: this, amount: damageTaken, type: damageType });
+        } else if (amount > 0) {
+            const dodgeAfter = (this.jackpotForm || this).dodgeTextTimer || 0;
+            if (dodgeAfter > dodgeBefore) {
+                this.events.emit('dodged', { player: this, type: damageType });
+            } else {
+                const adapted = adaptedBefore === damageType || this.ignoredIncomingDamageType === damageType;
+                this.events.emit('blocked', { player: this, type: damageType, adapted });
+            }
+        }
+        return result;
+    }
+
+    receiveDamage(amount) {
         if (this.ultimateImmunityTimer > 0) return;
         if (this.immune) return; // Assassin Immunity
         if (this.dodgeChance > 0 && Math.random() < this.dodgeChance) {
@@ -110,14 +138,19 @@ class Character {
             }
         }
 
-        // Apply damage reduction
+        // Apply damage reduction (each source once), then any timed vulnerability.
         amount = amount * (1 - this.damageReduction);
         amount = amount * (1 - this.talentDamageReduction);
         amount = amount * (1 - this.ultimateDamageReduction);
+        amount = amount * (1 + this.getVulnerability());
         const healthBefore = this.health;
         this.health -= amount;
         if (this.health < 0) this.health = 0;
         const damageTaken = Math.max(0, healthBefore - this.health);
+        if (damageTaken > 0 && this.anim) {
+            this.anim.flash = 1;
+            this.anim.wobble = Math.min(1, 0.4 + damageTaken / 30);
+        }
 
         if (damageTaken > 0 && talentEffects.manaOnDamageTaken) {
             this.gainMana(damageTaken * talentEffects.manaOnDamageTaken);
@@ -128,13 +161,98 @@ class Character {
     }
 
     heal(amount) {
+        const healthBefore = this.health || 0;
         this.health += amount;
         if (this.health > this.maxHealth) this.health = this.maxHealth;
+        const healed = Math.max(0, (this.health || 0) - healthBefore);
+        if (healed > 0 && this.events) this.events.emit('healed', { player: this, amount: healed });
     }
 
     gainMana(amount) {
-        this.mana += amount;
+        const manaBefore = this.mana || 0;
+        this.mana += amount * (this.manaGainMultiplier ?? 1);
         if (this.mana > this.maxMana) this.mana = this.maxMana;
+        const gained = Math.max(0, (this.mana || 0) - manaBefore);
+        if (gained > 0 && this.events) this.events.emit('manaGained', { player: this, amount: gained });
+    }
+
+    // ------------------------------------------------------------------
+    // Timed status effects. Re-applying the same key refreshes it; different
+    // keys never stack: the strongest slow and the largest vulnerability win.
+    // ------------------------------------------------------------------
+    addStatus(key, effect, seconds) {
+        const existing = this.statusEffects[key];
+        this.statusEffects[key] = {
+            speedFactor: effect.speedFactor ?? 1,
+            vulnerability: effect.vulnerability ?? 0,
+            remaining: Math.max(existing ? existing.remaining : 0, seconds)
+        };
+    }
+
+    addSlow(key, speedFactor, seconds) {
+        this.addStatus(key, { speedFactor: Math.max(0.05, Math.min(1, speedFactor)) }, seconds);
+    }
+
+    addVulnerability(key, amount, seconds) {
+        this.addStatus(key, { vulnerability: Math.max(0, amount) }, seconds);
+    }
+
+    hasStatus(key) {
+        return !!this.statusEffects[key];
+    }
+
+    getSpeedFactor() {
+        let factor = 1;
+        Object.values(this.statusEffects || {}).forEach(effect => {
+            factor = Math.min(factor, effect.speedFactor);
+        });
+        return factor;
+    }
+
+    getVulnerability() {
+        let amount = 0;
+        Object.values(this.statusEffects || {}).forEach(effect => {
+            amount = Math.max(amount, effect.vulnerability);
+        });
+        return amount;
+    }
+
+    updateStatusEffects(dt) {
+        if (!this.statusEffects) this.statusEffects = {};
+        Object.keys(this.statusEffects).forEach(key => {
+            const effect = this.statusEffects[key];
+            effect.remaining -= dt;
+            if (effect.remaining <= 0) delete this.statusEffects[key];
+        });
+        if (this.hitstunTimer > 0) this.hitstunTimer = Math.max(0, this.hitstunTimer - dt);
+    }
+
+    clearStatusEffects() {
+        this.statusEffects = {};
+        this.knockbackVx = 0;
+        this.hitstunTimer = 0;
+    }
+
+    // Push the character dx pixels over a few frames. The push decays by 0.8 per step,
+    // so the total travel is dx. Big hits also pop the target up a little and briefly
+    // stop them from steering (hitstun).
+    applyKnockback(dx, options = {}) {
+        if (!dx || !Number.isFinite(dx)) return;
+        if (this.koPose) return;
+        this.knockbackVx += dx * 0.2;
+        const maxPush = 40;
+        this.knockbackVx = Math.max(-maxPush, Math.min(maxPush, this.knockbackVx));
+        const stun = options.stun ?? Math.min(0.32, 0.06 + Math.abs(dx) * 0.0022);
+        if (stun > 0) this.hitstunTimer = Math.max(this.hitstunTimer, stun);
+        if (options.lift !== false && Math.abs(dx) >= 55 && this.grounded) {
+            this.vy = Math.min(this.vy, -Math.min(9, 3 + Math.abs(dx) * 0.04));
+            this.grounded = false;
+        }
+        const body = this.jackpotForm;
+        if (body && body !== this && body.applyKnockback) {
+            body.knockbackVx = this.knockbackVx;
+            body.hitstunTimer = this.hitstunTimer;
+        }
     }
 
     gainUltimateCharge(amount) {
@@ -219,7 +337,7 @@ class Character {
     }
 
     getUltimateClassName() {
-        return this.className || this.constructor.name;
+        return this.getClassKey();
     }
 
     getUltimateName(className) {
@@ -339,20 +457,27 @@ class Character {
         }
     }
 
+    // Run fn after `seconds` of game time (pauses, hit-stop and game speed apply; nothing
+    // fires after the round ends). Falls back to a real timer outside a match.
+    scheduleAfter(seconds, fn, game = this.game) {
+        if (game && typeof game.schedule === 'function') return game.schedule(seconds, fn, this);
+        return window.setTimeout(fn, seconds * 1000);
+    }
+
     temporaryDamageBoost(amount, ms) {
         this.damageMultiplier += amount;
-        window.setTimeout(() => {
+        this.scheduleAfter(ms / 1000, () => {
             this.damageMultiplier = Math.max(0.1, this.damageMultiplier - amount);
-        }, ms);
+        });
     }
 
     temporaryUltimateReduction(amount, ms) {
         this.ultimateDamageReduction = Math.max(this.ultimateDamageReduction, amount);
-        window.setTimeout(() => {
+        this.scheduleAfter(ms / 1000, () => {
             if (this.ultimateDamageReduction <= amount) {
                 this.ultimateDamageReduction = 0;
             }
-        }, ms);
+        });
     }
 
     arcaneBurstUltimate(game) {
@@ -397,7 +522,7 @@ class Character {
     fighterUltimate(game) {
         const dir = this.facingDirection;
         for (let i = 0; i < 12; i++) {
-            window.setTimeout(() => {
+            this.scheduleAfter(i * 0.055, () => {
                 if (this.health <= 0 || !game.running) return;
                 const lane = (i % 3) - 1;
                 this.addUltimateProjectile(game, {
@@ -412,7 +537,7 @@ class Character {
                     height: 8,
                     duration: 44
                 });
-            }, i * 55);
+            }, game);
         }
     }
 
@@ -509,8 +634,7 @@ class Character {
                 duration: 600, // 10 seconds
                 onHit: hitTarget => {
                     hitTarget.vy = -12; // Snap trap
-                    hitTarget.speed = 1; // Slow down
-                    window.setTimeout(() => hitTarget.speed += 4, 2000);
+                    hitTarget.addSlow('minefield', 0.25, 2); // Slowed to a crawl for 2s (refreshes, never stacks)
                 }
             });
         }
@@ -532,9 +656,10 @@ class Character {
             height: 20,
             duration: 80,
             onHit: hitTarget => {
-                hitTarget.invertedControlsTimer = Infinity; // Permanent
+                // Was permanent; a 4s flip is still brutal but leaves the round winnable.
+                hitTarget.invertedControlsTimer = Math.max(hitTarget.invertedControlsTimer || 0, Character.BROKER_INVERT_SECONDS);
                 if (game.showAnnouncement && hitTarget.tag === (target ? target.tag : null)) {
-                    game.showAnnouncement('Controls Inverted Permanently!', '#ef4444');
+                    game.showAnnouncement(`Controls Inverted for ${Character.BROKER_INVERT_SECONDS}s!`, '#ef4444');
                 }
             }
         });
@@ -575,12 +700,15 @@ class Character {
             duration: 90, // 1.5 seconds spin
             onEnd: () => {
                 if (isJackpot) {
+                    // Was 30s of full invulnerability; 10s keeps the payoff without ending the round outright.
+                    const seconds = Character.GAMBLER_JACKPOT_SECONDS;
                     this.health = this.maxHealth;
                     this.mana = this.maxMana;
-                    this.infiniteManaTimer = 30;
-                    this.ultimateImmunityTimer = 30;
-                    this.gamblerJackpotTimer = 30;
-                    if (game.showAnnouncement) game.showAnnouncement('RED! 30s God Mode', '#ef4444');
+                    this.infiniteManaTimer = seconds;
+                    this.ultimateImmunityTimer = seconds;
+                    this.gamblerJackpotTimer = seconds;
+                    this.gamblerJackpotDuration = seconds;
+                    if (game.showAnnouncement) game.showAnnouncement(`RED! ${seconds}s God Mode`, '#ef4444');
                     this.addUltimateArea(game, this.x - 80, this.y - 80, this.width + 160, this.height + 160, 'rgba(239, 68, 68, 0.48)', 34, 'gambler_true_jackpot', 26);
                     this.fireRadialUltimate(game, 16, 9, 16, '#ef4444', 'jackpot_star', 24, 55, Math.random() * Math.PI);
                 } else {
@@ -636,8 +764,8 @@ class Character {
             height: 170,
             duration: 120, // 2 seconds
             onHit: hitTarget => {
-                hitTarget.damageReduction = -0.3; // Take 30% more damage
-                window.setTimeout(() => hitTarget.damageReduction += 0.3, 4000);
+                // Take 30% more damage for 4s. Keyed, so repeat hits refresh instead of stacking.
+                hitTarget.addVulnerability('chemical_flood', 0.3, 4);
             }
         });
         if (typeof Turret !== 'undefined' && game.minions && target) {
@@ -656,7 +784,8 @@ class Character {
     gravityMageUltimate(game) {
         const target = this.getOpponent(game);
         if (target) {
-            target.x += (this.x - target.x) * 0.35;
+            // Drag the target a third of the way in, as a pull rather than a teleport.
+            target.applyKnockback((this.x - target.x) * 0.35, { stun: 0.35, lift: false });
             target.vy = 14;
         }
         const centerX = target ? target.x + target.width / 2 : this.x + this.width / 2;
@@ -721,8 +850,7 @@ class Character {
         p.raSacrificePower = 0;
         p.damageBoostTimer = 0;
         p.phoenixTimer = 0;
-        p.image = new Image();
-        p.image.src = data.sprite;
+        p.image = typeof Assets !== 'undefined' ? Assets.image(data.sprite) : Object.assign(new Image(), { src: data.sprite });
         
         p.spawnSliferLightning = function(gameRef, ownerObj, target, forced = false) {
             if (!target) return;
@@ -742,13 +870,7 @@ class Character {
                 lightning.duration = forced ? 18 : 12;
                 lightning.knockback = x < centerX ? 18 : -18;
                 lightning.onHit = hitTarget => {
-                    if (hitTarget.sliferSlowed) return;
-                    hitTarget.sliferSlowed = true;
-                    hitTarget.speed = Math.max(2, hitTarget.speed - 1.5);
-                    window.setTimeout(() => {
-                        hitTarget.speed += 1.5;
-                        hitTarget.sliferSlowed = false;
-                    }, 1200);
+                    hitTarget.addSlow('slifer_lightning', 0.7, 1.2);
                 };
                 gameRef.addProjectile(lightning);
             }
@@ -892,8 +1014,7 @@ class Character {
                     beam.width = beamWidth; beam.height = beamWidth; beam.duration = 80;
                     beam.onHit = hitTarget => {
                         hitTarget.vy -= 8;
-                        const extraDamage = gameRef.scaleDamageForSpeed ? gameRef.scaleDamageForSpeed(8 + addedPower * 0.12, this.ownerTag) : 8 + addedPower * 0.12;
-                        hitTarget.takeDamage(extraDamage);
+                        gameRef.dealDamage(gameRef.getPlayer(this.ownerTag), hitTarget, 8 + addedPower * 0.12, { type: 'ra_solar_sphere' });
                     };
                     gameRef.addProjectile(beam);
                     this.attackCooldown = this.phoenixTimer > 0 ? 0.48 : 0.84;
@@ -950,32 +1071,6 @@ class Character {
         game.addProjectile(p);
     }
 
-    oldDuelistCardBarrageUltimate(game) {
-        if (this.hand && this.drawCard) {
-            while (this.hand.length < this.maxHandSize) this.drawCard();
-            this.currentCard = this.hand[0] || this.currentCard;
-        }
-        const target = this.getOpponent(game);
-        const targetX = target ? target.x + target.width / 2 : this.x + this.facingDirection * 220;
-        for (let i = 0; i < 5; i++) {
-            this.addUltimateProjectile(game, {
-                x: this.x + this.width / 2,
-                y: this.y - 20 + i * 30,
-                vx: (targetX > this.x ? 1 : -1) * (9 + i),
-                vy: (i - 2) * 0.75,
-                color: i % 2 === 0 ? '#facc15' : '#60a5fa',
-                damage: 15,
-                type: 'card_barrage',
-                width: 34,
-                height: 46,
-                duration: 48
-            });
-        }
-        if (target) {
-            this.addUltimateArea(game, target.x - 40, target.y - 40, target.width + 80, target.height + 80, 'rgba(250, 204, 21, 0.32)', 26, 'destiny_draw', 18);
-        }
-    }
-
     spendMana(amount) {
         if (this.manaLockTimer > 0) return false;
 
@@ -1023,27 +1118,36 @@ class Character {
             downKey = keys.jump;
         }
 
+        // Slows multiply speed instead of overwriting it, so buffs and slows can't wipe each other.
+        // While in hitstun the character can't steer (facing still follows the stick).
+        const moveSpeed = this.speed * this.getSpeedFactor();
+        const stunned = this.hitstunTimer > 0;
         if (leftKey) {
-            this.vx = -this.speed;
+            if (!stunned) this.vx = -moveSpeed;
             this.facingDirection = -1;
         }
         if (rightKey) {
-            this.vx = this.speed;
+            if (!stunned) this.vx = moveSpeed;
             this.facingDirection = 1;
         }
 
         // Jump
-        if (jumpKey && this.grounded) {
+        if (jumpKey && this.grounded && !stunned) {
             this.vy = -this.jumpForce;
             this.grounded = false;
             const talentEffects = this.talentEffects || {};
             if (talentEffects.manaOnJump) this.gainMana(talentEffects.manaOnJump);
             if (talentEffects.ultimateOnJump) this.gainUltimateCharge(talentEffects.ultimateOnJump);
+            if (this.events) this.events.emit('jump', { player: this });
         }
 
-        // Apply Velocity
-        this.x += this.vx;
+        // Apply Velocity (plus any knockback push, which decays each step)
+        this.x += this.vx + (this.knockbackVx || 0);
         this.y += this.vy;
+        if (this.knockbackVx) {
+            this.knockbackVx *= 0.8;
+            if (Math.abs(this.knockbackVx) < 0.25) this.knockbackVx = 0;
+        }
 
         this.grounded = false; // Assume falling until collision found
 
@@ -1073,10 +1177,16 @@ class Character {
             });
         }
 
-        // Screen Boundaries
+        // Screen Boundaries (a push into a wall stops there)
         const worldW = game.width || 1200;
-        if (this.x < 0) this.x = 0;
-        if (this.x + this.width > worldW) this.x = worldW - this.width;
+        if (this.x < 0) {
+            this.x = 0;
+            this.knockbackVx = 0;
+        }
+        if (this.x + this.width > worldW) {
+            this.x = worldW - this.width;
+            this.knockbackVx = 0;
+        }
 
         if (this.dodgeTextTimer > 0) {
             this.dodgeTextTimer -= dt;
@@ -1104,16 +1214,245 @@ class Character {
             if (this.manaLockTimer < 0) this.manaLockTimer = 0;
             if (this.manaLockTimer === 0) this.manaLockLabel = null;
         }
+
+        this.updateAnimation(dt, game);
+    }
+
+    // ------------------------------------------------------------------
+    // Cosmetic animation: squash/stretch, run cycle, dust, hit flash and
+    // status auras. Nothing here feeds back into gameplay.
+    // ------------------------------------------------------------------
+    ensureAnim() {
+        if (!this.anim) {
+            this.anim = {
+                time: Math.random() * 10,
+                sx: 1,
+                sy: 1,
+                lean: 0,
+                offsetY: 0,
+                runPhase: 0,
+                lastStep: 0,
+                wasGrounded: true,
+                prevVy: 0,
+                lastX: this.x,
+                lastY: this.y,
+                cast: 0,
+                castDir: 1,
+                flash: 0,
+                wobble: 0,
+                emit: {},
+                baseSpeed: this.speed
+            };
+        }
+        return this.anim;
+    }
+
+    // Called when this character spawns an attack: a quick lunge and flare.
+    fxCast(dir, strength = 0.6) {
+        const body = this.jackpotForm || this;
+        if (!body.ensureAnim) return;
+        const a = body.ensureAnim();
+        a.cast = Math.max(a.cast, strength);
+        a.castDir = dir || body.facingDirection || 1;
+    }
+
+    fxEmit(a, key, rate, dt) {
+        a.emit[key] = (a.emit[key] || 0) + rate * dt;
+        let count = 0;
+        while (a.emit[key] >= 1 && count < 4) {
+            a.emit[key] -= 1;
+            count++;
+        }
+        return count;
+    }
+
+    updateAnimation(dt, game) {
+        const fx = game && game.fx;
+        if (!fx || typeof FX === 'undefined' || !(dt > 0)) return;
+        const a = this.ensureAnim();
+        const clamp = FX.math.clamp;
+        a.time += dt;
+
+        const w = this.width;
+        const h = this.height;
+        const cx = this.x + w / 2;
+        const feet = this.y + h;
+        const dx = this.x - a.lastX;
+        const dy = this.y - a.lastY;
+        const teleported = !!this._fxTeleported;
+        this._fxTeleported = false;
+
+        // Dashes and blinks: a big jump in a single frame leaves a streak behind.
+        if (!teleported && (Math.abs(dx) > 90 || Math.abs(dy) > 160)) {
+            const trailShown = this._fxDashTrailAt !== undefined && FX.now - this._fxDashTrailAt < 0.15;
+            fx.dashStreak(this, a.lastX, a.lastY, FX.teamColor(this.tag), { ghost: !trailShown });
+        }
+
+        // Landing squash and take-off stretch.
+        if (this.grounded && !a.wasGrounded && !teleported) {
+            const impact = clamp(a.prevVy / 24, 0, 1.4);
+            if (impact > 0.15) {
+                a.sy = 1 - 0.2 * Math.min(1, impact);
+                a.sx = 1 + 0.16 * Math.min(1, impact);
+                fx.landing(cx, feet, w, impact);
+                if (this.events) this.events.emit('land', { player: this, impact });
+            }
+        }
+        if (!this.grounded && a.wasGrounded && this.vy < -6) {
+            a.sy = 1.14;
+            a.sx = 0.9;
+            fx.jumpPuff(cx, a.lastY + h, w);
+        }
+
+        let targetSx = 1;
+        let targetSy = 1;
+        let targetLean = 0;
+        let targetOffset = 0;
+        const moving = Math.abs(this.vx) > 0.4;
+        if (this.grounded) {
+            if (moving) {
+                const pace = Math.min(1.6, Math.abs(this.vx) / 5);
+                a.runPhase += dt * (9 + Math.abs(this.vx) * 0.9);
+                const bounce = Math.abs(Math.sin(a.runPhase));
+                targetOffset = -bounce * 3.5 * pace;
+                targetSy = 1 + (bounce - 0.5) * 0.035;
+                targetSx = 1 - (bounce - 0.5) * 0.025;
+                targetLean = clamp(this.vx * 0.014, -0.11, 0.11);
+                const step = Math.floor(a.runPhase / Math.PI);
+                if (step !== a.lastStep) {
+                    a.lastStep = step;
+                    fx.footstep(cx - Math.sign(this.vx) * w * 0.2, feet, -Math.sign(this.vx));
+                }
+            } else {
+                const breathe = Math.sin(a.time * 2.6);
+                targetSy = 1 + breathe * 0.012;
+                targetSx = 1 - breathe * 0.008;
+            }
+        } else {
+            const stretch = clamp(Math.abs(this.vy) * 0.0035, 0, 0.07);
+            targetSy = 1 + stretch;
+            targetSx = 1 - stretch * 0.6;
+            targetLean = clamp(this.vx * 0.01, -0.1, 0.1);
+        }
+        const blend = Math.min(1, dt * 14);
+        a.sx += (targetSx - a.sx) * blend;
+        a.sy += (targetSy - a.sy) * blend;
+        a.lean += (targetLean - a.lean) * Math.min(1, dt * 10);
+        a.offsetY += (targetOffset - a.offsetY) * Math.min(1, dt * 20);
+        a.cast = Math.max(0, a.cast - dt * 5.5);
+        a.flash = Math.max(0, a.flash - dt * 7);
+        a.wobble = Math.max(0, a.wobble - dt * 4);
+
+        this.updateStatusFx(dt, fx, a, cx);
+
+        a.wasGrounded = this.grounded;
+        a.prevVy = this.vy;
+        a.lastX = this.x;
+        a.lastY = this.y;
+    }
+
+    updateStatusFx(dt, fx, a, cx) {
+        const w = this.width;
+        const h = this.height;
+        const top = this.y;
+        const rand = FX.math.rand;
+        const busy = fx.particles.length > 600 ? 0.4 : 1;
+
+        if (this.ultimateReady) {
+            if (this.fxEmit(a, 'ult', 7 * busy, dt)) {
+                fx.embers(cx, top + h * 0.6, '#facc15', 1, { spreadX: w * 0.5, spreadY: h * 0.35, vy: -40, sizeMin: 2, sizeMax: 4.5 });
+            }
+        }
+        if (this.rageTimer > 0) {
+            const n = this.fxEmit(a, 'rage', 22 * busy, dt);
+            for (let i = 0; i < n; i++) {
+                fx.embers(cx, top + h * 0.75, i % 2 ? '#ef4444' : '#fb923c', 1, { spreadX: w * 0.45, spreadY: h * 0.3, vy: -90, sizeMin: 3, sizeMax: 7 });
+            }
+            if (this.fxEmit(a, 'rageSmoke', 4 * busy, dt)) {
+                fx.smoke(cx, top + h * 0.45, 1, { color: 'rgb(127, 29, 29)', sizeMin: 8, sizeMax: 14, alpha: 0.35, spreadX: w * 0.3 });
+            }
+        }
+        if (this.stealthTimer > 0 && this.immune) {
+            if (this.fxEmit(a, 'stealth', 10 * busy, dt)) {
+                fx.smoke(cx, top + h * rand(0.2, 0.95), 1, { color: 'rgb(30, 27, 46)', sizeMin: 6, sizeMax: 12, alpha: 0.35, spreadX: w * 0.4, vy: -20 });
+            }
+        }
+        if (this.godspeedActive) {
+            if (this.fxEmit(a, 'godspeed', 9 * busy, dt)) {
+                const x1 = this.x + rand(0, w);
+                const y1 = top + rand(0, h);
+                fx.lightning(x1, y1, x1 + rand(-45, 45), y1 + rand(-45, 45), '#93c5fd', { width: 1.6, life: 0.1, jitter: 10, branches: 0 });
+            }
+        }
+        if (this.fugaChargeTimer > 0) {
+            const handX = this.facingDirection === 1 ? this.x + w : this.x;
+            const handY = top + h * 0.42;
+            const n = this.fxEmit(a, 'fuga', 26 * busy, dt);
+            for (let i = 0; i < n; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const dist = rand(50, 95);
+                fx.spawn({
+                    kind: 'glow',
+                    x: handX + Math.cos(angle) * dist,
+                    y: handY + Math.sin(angle) * dist,
+                    target: { x: handX - 1, y: handY - 1, width: 2, height: 2 },
+                    pull: 6,
+                    size: rand(3, 6),
+                    size2: 1,
+                    life: 0.45,
+                    color: i % 2 ? 'rgb(251, 146, 60)' : 'rgb(253, 224, 71)',
+                    hot: true,
+                    additive: true
+                });
+            }
+        }
+        if (this.isSlamming) {
+            if (this.fxEmit(a, 'slam', 30, dt)) fx.afterimage(this, '#c084fc', 0.22, 0.4);
+        }
+        if ((Math.abs(this.vx) >= 9 || this.godspeedActive) && Math.abs(this.vx) > 0.5) {
+            if (this.fxEmit(a, 'ghost', 16, dt)) fx.afterimage(this, this.godspeedActive ? '#93c5fd' : FX.teamColor(this.tag), 0.2, 0.3);
+        }
+        const gravityTint = this.hasStatus('gravity_surge');
+        const slowed = this.getSpeedFactor() < 0.85;
+        if (gravityTint || slowed) {
+            if (this.fxEmit(a, 'slow', 9 * busy, dt)) {
+                fx.spawn({
+                    kind: 'glow',
+                    x: this.x + rand(0, w),
+                    y: top + rand(0, h * 0.6),
+                    vy: rand(60, 140),
+                    size: rand(3, 6),
+                    size2: 1,
+                    life: rand(0.4, 0.7),
+                    color: gravityTint ? 'rgb(192, 132, 252)' : 'rgb(147, 197, 253)',
+                    hot: true,
+                    additive: true
+                });
+            }
+        }
+        if (this.counterTimer > 0) {
+            if (this.fxEmit(a, 'counter', 12 * busy, dt)) {
+                fx.sparks(this.x + rand(0, w), top + rand(0, h), '#e0f2fe', 1, { speedMin: 30, speedMax: 90, gravity: -60, lifeMax: 0.4 });
+            }
+        }
     }
 
     draw(ctx) {
-        if (this.image && this.image.complete && this.image.naturalWidth !== 0) {
+        const spriteReady = this.image && this.image.complete && this.image.naturalWidth !== 0;
+        if (this.anim && typeof FX !== 'undefined') {
+            this.drawAnimated(ctx, this.anim, spriteReady);
+        } else {
+            this.drawPlain(ctx, spriteReady);
+        }
+        this.drawOverheadLabels(ctx, !this.anim);
+    }
+
+    drawPlain(ctx, spriteReady) {
+        if (spriteReady) {
             ctx.save();
             // Determine final flip based on both movement direction and native sprite orientation
             const needsFlip = this.spriteFlipped ? (this.facingDirection === 1) : (this.facingDirection === -1);
-
             if (needsFlip) {
-                // Flip horizontally
                 ctx.translate(this.x + this.width, this.y);
                 ctx.scale(-1, 1);
                 ctx.drawImage(this.image, 0, 0, this.width, this.height);
@@ -1122,37 +1461,202 @@ class Character {
             }
             ctx.restore();
         } else {
-            // Fallback to rectangle
             ctx.fillStyle = this.color;
             ctx.fillRect(this.x, this.y, this.width, this.height);
         }
+    }
 
-        if (this.dodgeTextTimer > 0) {
+    drawAnimated(ctx, a, spriteReady) {
+        const w = this.width;
+        const h = this.height;
+        const t = a.time;
+        this.drawStatusBack(ctx, a);
+
+        ctx.save();
+        let alpha = 1;
+        if (this.stealthTimer > 0 && this.immune) alpha = 0.3 + 0.1 * Math.sin(t * 12);
+        else if (this.ultimateImmunityTimer > 0) alpha = 0.78 + 0.22 * Math.sin(t * 28);
+        ctx.globalAlpha *= alpha;
+
+        if (this.koPose) {
+            const rot = this.koPose.rot;
+            const lying = Math.abs(Math.sin(rot));
+            ctx.translate(this.x + w / 2, this.y + h / 2 + (h - w) / 2 * lying);
+            ctx.rotate(rot);
+            ctx.translate(0, h / 2);
+        } else {
+            const lunge = a.castDir * 7 * a.cast;
+            const jitter = a.flash > 0 ? Math.sin(t * 95) * 3.5 * a.flash : 0;
+            const wobble = Math.sin(t * 40) * 0.06 * a.wobble;
+            ctx.translate(this.x + w / 2 + lunge + jitter, this.y + h + a.offsetY);
+            ctx.rotate(a.lean + a.castDir * a.cast * 0.05 + wobble);
+            ctx.scale(a.sx * (1 + a.cast * 0.04), a.sy * (1 - a.cast * 0.02));
+        }
+        if (FX.spriteNeedsFlip(this)) ctx.scale(-1, 1);
+
+        // Origin is now at the feet; the body spans x [-w/2, w/2], y [-h, 0].
+        if (spriteReady) {
+            ctx.drawImage(this.image, -w / 2, -h, w, h);
+            this.drawTints(ctx, a, w, h);
+        } else {
+            ctx.fillStyle = this.color;
+            ctx.fillRect(-w / 2, -h, w, h);
+        }
+        ctx.restore();
+
+        this.drawStatusFront(ctx, a);
+    }
+
+    // Colour washes over the sprite (status effects used to change this.color, which a sprite never showed).
+    drawTints(ctx, a, w, h) {
+        const tint = (color, alpha, mode) => {
+            if (!(alpha > 0.01)) return;
+            const shape = FX.silhouette(this.image, w, h, color);
+            if (!shape) return;
+            ctx.save();
+            ctx.globalAlpha *= Math.min(1, alpha);
+            if (mode) ctx.globalCompositeOperation = mode;
+            ctx.drawImage(shape, -w / 2, -h, w, h);
+            ctx.restore();
+        };
+        if (this.cosmeticTint) tint(this.cosmeticTint, 0.22);
+        if (this.rageTimer > 0) tint('#dc2626', 0.3 + 0.1 * Math.sin(a.time * 9));
+        if (this.hasStatus('gravity_surge')) tint('#7e22ce', 0.38);
+        else if (this.hasStatus('chemical_flood')) tint('#4ade80', 0.22 + 0.06 * Math.sin(a.time * 7));
+        if (this.isSlamming) tint('#c084fc', 0.35, 'lighter');
+        if (this.godspeedActive) tint('#93c5fd', 0.16 + 0.12 * Math.sin(a.time * 25), 'lighter');
+        if (this.ultimateReady) tint('#facc15', 0.06 + 0.06 * Math.sin(a.time * 4), 'lighter');
+        if (a.cast > 0.05) tint('#ffffff', a.cast * 0.18, 'lighter');
+        if (a.flash > 0.01) tint('#ffffff', a.flash * 0.9);
+    }
+
+    drawStatusBack(ctx, a) {
+        if (this.koPose) return;
+        const w = this.width;
+        const h = this.height;
+        const cx = this.x + w / 2;
+        const feet = this.y + h;
+        const t = a.time;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        if (this.ultimateReady) {
+            const pulse = 0.5 + 0.5 * Math.sin(t * 4);
+            FX.drawGlow(ctx, cx, this.y + h * 0.55, h * 0.62, '#facc15', 0.14 + pulse * 0.1);
+            ctx.strokeStyle = FX.rgba('#fde047', 0.3 + pulse * 0.35);
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.ellipse(cx, feet, w * (0.75 + pulse * 0.12), 10 + pulse * 2, 0, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        if (this.rageTimer > 0) {
+            FX.drawGlow(ctx, cx, this.y + h * 0.55, h * 0.7, '#ef4444', 0.32 + 0.08 * Math.sin(t * 9));
+        }
+        if (this.godspeedActive) {
+            FX.drawGlow(ctx, cx, this.y + h * 0.5, h * 0.6, '#60a5fa', 0.3 + 0.15 * Math.sin(t * 22));
+        }
+        if (this.fugaChargeTimer > 0) {
+            const handX = this.facingDirection === 1 ? this.x + w : this.x;
+            FX.drawGlow(ctx, handX, this.y + h * 0.42, 34 + 8 * Math.sin(t * 20), '#fb923c', 0.85, true);
+        }
+        if (this.ultimateImmunityTimer > 0 && !(this.stealthTimer > 0)) {
+            const shimmer = 0.5 + 0.5 * Math.sin(t * 6);
+            ctx.strokeStyle = `rgba(224, 242, 254, ${0.25 + shimmer * 0.25})`;
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(cx, this.y + h * 0.5, w * 0.85, h * 0.62, 0, 0, Math.PI * 2);
+            ctx.stroke();
+            FX.drawGlow(ctx, cx, this.y + h * 0.5, h * 0.62, '#bae6fd', 0.08 + shimmer * 0.06);
+        }
+        ctx.restore();
+    }
+
+    drawStatusFront(ctx, a) {
+        if (this.koPose) return;
+        const cx = this.x + this.width / 2;
+        if (this.invertedControlsTimer > 0) {
+            ctx.save();
+            ctx.translate(cx, this.y - 20);
+            ctx.rotate(a.time * 5);
+            ctx.strokeStyle = 'rgba(244, 114, 182, 0.9)';
+            ctx.lineWidth = 2.5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            for (let i = 0; i < 30; i++) {
+                const angle = i * 0.42;
+                const r = 1 + i * 0.36;
+                if (i === 0) ctx.moveTo(Math.cos(angle) * r, Math.sin(angle) * r * 0.6);
+                else ctx.lineTo(Math.cos(angle) * r, Math.sin(angle) * r * 0.6);
+            }
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
+    drawStatusTag(ctx, text, x, y, color, size = 13) {
+        ctx.save();
+        ctx.font = `800 ${size}px "Segoe UI", Arial, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const width = ctx.measureText(text).width + 14;
+        const height = size + 8;
+        ctx.fillStyle = 'rgba(8, 10, 20, 0.72)';
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(x - width / 2, y - height / 2, width, height, height / 2);
+        else ctx.rect(x - width / 2, y - height / 2, width, height);
+        ctx.fill();
+        const previousAlpha = ctx.globalAlpha;
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = previousAlpha * 0.6;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.globalAlpha = previousAlpha;
+        ctx.fillStyle = color;
+        ctx.fillText(text, x, y + 1);
+        ctx.restore();
+    }
+
+    drawOverheadLabels(ctx, legacy) {
+        const cx = this.x + this.width / 2;
+        if (legacy && this.dodgeTextTimer > 0) {
             ctx.fillStyle = '#7dd3fc';
             ctx.font = 'bold 18px Arial';
             ctx.textAlign = 'center';
-            ctx.fillText('DODGE', this.x + this.width / 2, this.y - 28);
+            ctx.fillText('DODGE', cx, this.y - 28);
         }
 
         if (this.gamblerJackpotTimer > 0) {
-            ctx.fillStyle = '#facc15';
-            ctx.font = 'bold 15px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText(`JACKPOT ${Math.ceil(this.gamblerJackpotTimer)}s`, this.x + this.width / 2, this.y - 46);
-            ctx.fillStyle = 'rgba(250, 204, 21, 0.85)';
-            ctx.fillRect(this.x, this.y - 16, (this.gamblerJackpotTimer / 30) * this.width, 5);
+            if (legacy) {
+                ctx.fillStyle = '#facc15';
+                ctx.font = 'bold 15px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(`JACKPOT ${Math.ceil(this.gamblerJackpotTimer)}s`, cx, this.y - 46);
+            } else {
+                this.drawStatusTag(ctx, `JACKPOT ${Math.ceil(this.gamblerJackpotTimer)}s`, cx, this.y - 46, '#facc15', 14);
+            }
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+            ctx.fillRect(this.x, this.y - 17, this.width, 7);
+            ctx.fillStyle = 'rgba(250, 204, 21, 0.9)';
+            const jackpotDuration = this.gamblerJackpotDuration || Character.GAMBLER_JACKPOT_SECONDS;
+            ctx.fillRect(this.x + 1, this.y - 16, Math.max(0, Math.min(1, this.gamblerJackpotTimer / jackpotDuration) * this.width - 2), 5);
         }
 
-        if (this.manaLockTimer > 0) {
-            ctx.fillStyle = '#f97316';
-            ctx.font = 'bold 14px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText(`${this.manaLockLabel || 'LOCKED'} ${Math.ceil(this.manaLockTimer)}s`, this.x + this.width / 2, this.y - 62);
-        } else if (this.hakowareDebt > 0) {
-            ctx.fillStyle = '#facc15';
-            ctx.font = 'bold 13px Arial';
-            ctx.textAlign = 'center';
-            ctx.fillText(`APR ${Math.floor(this.hakowareDebt)}%`, this.x + this.width / 2, this.y - 62);
+        const lockText = this.manaLockTimer > 0
+            ? `${this.manaLockLabel || 'LOCKED'} ${Math.ceil(this.manaLockTimer)}s`
+            : (this.hakowareDebt > 0 ? `APR ${Math.floor(this.hakowareDebt)}%` : null);
+        if (lockText) {
+            const color = this.manaLockTimer > 0 ? '#f97316' : '#facc15';
+            if (legacy) {
+                ctx.fillStyle = color;
+                ctx.font = this.manaLockTimer > 0 ? 'bold 14px Arial' : 'bold 13px Arial';
+                ctx.textAlign = 'center';
+                ctx.fillText(lockText, cx, this.y - 62);
+            } else {
+                this.drawStatusTag(ctx, lockText, cx, this.y - 62, color, 12);
+            }
         }
     }
 }
+
+// Balance limits for the swingiest effects (see README "Balance").
+Character.BROKER_INVERT_SECONDS = 4;
+Character.GAMBLER_JACKPOT_SECONDS = 10;

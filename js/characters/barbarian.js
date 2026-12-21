@@ -90,7 +90,6 @@ class Barbarian extends Character {
             this.originalColor = this.color;
             this.color = '#ff4400'; // Gloomy red
 
-            console.log("Barbarian RAGE MODE ACTIVATED");
         }
     }
 }

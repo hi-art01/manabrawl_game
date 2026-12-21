@@ -1,0 +1,13 @@
+{
+  "name": "mana-brawl",
+  "private": true,
+  "scripts": {
+    "build": "node tools/version-assets.js",
+    "test": "node --test tests/game.test.js",
+    "check": "node tools/version-assets.js --check",
+    "test:browser": "node tests/browser-smoke.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.61.1"
+  }
+}

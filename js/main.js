@@ -1,63 +1,4 @@
-const charMap = {
-    'Priest': Priest,
-    'Devil': Devil,
-    'Fighter': Fighter,
-    'Mage': Mage,
-    'Barbarian': Barbarian,
-    'Spearman': Spearman,
-    'Necromancer': Necromancer,
-    'Assassin': Assassin,
-    'Trapper': Trapper,
-    'Broker': Broker,
-    'Gambler': Gambler,
-    'Sniper': Sniper,
-    'Alchemist': Alchemist,
-    'Guardian': Guardian,
-    'GravityMage': GravityMage,
-    'Duelist': Duelist,
-    'Gojo': Gojo,
-    'Sukuna': Sukuna,
-    'Killua': Killua,
-    'Knuckle': Knuckle,
-    'Sinbad': Sinbad,
-    'Vader': Vader,
-    'Mahoraga': Mahoraga,
-    'Aladdin': Aladdin,
-    'Alibaba': Alibaba,
-    'Escanor': Escanor,
-    'Saber': Saber,
-    'Archer': Archer,
-    'Lancer': Lancer,
-    'Gilgamesh': Gilgamesh,
-    'RiderZero': RiderZero,
-    'RiderStayNight': RiderStayNight,
-    'CasterZero': CasterZero,
-    'CasterStayNight': CasterStayNight,
-    'AssassinZero': AssassinZero,
-    'AssassinStayNight': AssassinStayNight,
-    'BerserkerZero': BerserkerZero,
-    'BerserkerStayNight': BerserkerStayNight
-};
-
-const charInfo = {
-    'Priest': { passive: "Passive: Regenerate Mana over time.", a1: "Heal (Cost: 40)", a2: "Light Beam (Cost: 20)" },
-    'Devil': { passive: "Passive: Gain Mana by dealing damage.", a1: "Shadow Claw (Cost: 0, Low Dmg)", a2: "Dark Pact (Cost: 50, +Dmg, -HP)" },
-    'Fighter': { passive: "Passive: 3 hits load Special Ammo (Mana Steal).", a1: "Shoot (Fast Bullet)", a2: "Rapid Fire (Cost: 30, 3-shot burst)" },
-    'Mage': { passive: "Passive: High Max Mana, No Regen.", a1: "Ice Shard (Cost: 10)", a2: "Thunder (Cost: 50, Large AoE)" },
-    'Barbarian': { passive: "Passive: Huge HP, Slow Speed.", a1: "Heavy Swing (Builder)", a2: "Rage (Cost: 50, 70% Dmg Reduc)" },
-    'Spearman': { passive: "Passive: Long Range.", a1: "Thrust / Retrieve (Cost: 0)", a2: "Throw Spear (MASSIVE DMG)" },
-    'Necromancer': { passive: "Passive: Refund Mana on minion death.", a1: "Summon Skeleton (Melee)", a2: "Summon Archer (Ranged)" },
-    'Assassin': { passive: "Passive: Super Fast Speed.", a1: "Stab (High Dmg, Short Range)", a2: "Vanish (Brief Immunity + Stealth, Cooldown)" },
-    'Trapper': { passive: "Passive: Regenerate Mana slowly.", a1: "Place Trap (Cost: 20)", a2: "Detonate All (Cost: 0)" },
-    'Broker': { passive: "Passive: Gain mana over time. Refine levels are permanent.", a1: "Refine (Permanent Level Up, costs all Mana, min 20)", a2: "Transaction (Shoot/Swipe, damage scales hard with Level)" },
-    'Gambler': { passive: "Jackpot moves shown above head.", a1: "Jackpot (Rand Class 10s / Uses moves if active)", a2: "Gamble (Heal roll or Rand Mana)" },
-    'Sniper': { passive: "Passive: Rapid Mana Regen. Low HP.", a1: "Snipe (Full Mana only, 1/3 Chance of Insta-kill)", a2: "Dash (Quick burst)" },
-    'Alchemist': { passive: "Passive: Regenerate Mana over time.", a1: "Summon Turret (Cost: 50, Auto-Aims)", a2: "Acid Blast (Cost: 20)" },
-    'Guardian': { passive: "Passive: High HP, Block reduces damage by 90% and grants mana.", a1: "Shield Block (Hold to block and gain mana)", a2: "Ghost Dash (Cost: 30, Teleport & Smash)" },
-    'GravityMage': { passive: "Passive: Gravity scales slam damage.", a1: "Gravity Surge (Slows and sinks opponent)", a2: "Crushing Fall (Slam into opponent for huge damage)" },
-    'Duelist': { passive: "Passive: Draw cards to build your hand (max 3). Collect 5 Exodia pieces to win!", a1: "Draw/Cycle", a2: "Play Card" },
-    ...(window.AnimeCharacterInfo || {})
-};
+const charMap = Object.fromEntries(Roster.keys().map(key => [key, Roster.classFor(key)]));
 
 const upgradeCosts = { health: 2, mana: 2, speed: 3, damage: 3, potionPower: 2, potionDrops: 2, ultimateFocus: 4 };
 const STORY_STORAGE_KEY = 'manaBrawlStoryUnlocks';
@@ -86,6 +27,10 @@ let selectedMap = 'Random';
 let selectedModifier = 'Random';
 let selectedGameSpeed = 'Normal';
 let selectedStocks = 1;
+let selectedMatchFormat = '3';
+let selectedMode = 'play';
+let selectedRoundTime = 90;
+let storyDifficulty = 'Nightmare';
 let p2IsNPC = false;
 let selectedNPCLevel = 'Adept';
 let currentGame = null;
@@ -94,18 +39,19 @@ let draftState = null;
 let randomClassMode = false;
 let applyingRandomSelection = false;
 let storyMode = false;
+let trainingMode = false;
 let storyUnlockedClasses = new Set(['Broker']);
 let storyCurrentOpponent = null;
 let storySelectedOpponent = null;
 let unlockedRewards = new Set();
 
 function isAnimeClass(className) {
-    return className === 'Duelist' || (window.AnimeCharacterNames || []).includes(className);
+    return Roster.isCrossover(className);
 }
 
 function randomizeClasses() {
     if (storyMode) return;
-    randomClassMode = true;
+    randomClassMode = selectedMode === 'play' || selectedMode === 'party';
     applyingRandomSelection = true;
     let classes = Object.keys(charMap);
     
@@ -129,8 +75,8 @@ function randomizeClasses() {
 
 function updateInfo(player, charName) {
     const infoDiv = document.getElementById(`${player}-info`);
-    const info = charInfo[charName];
-    const ultimate = window.UltimateDescriptions?.[charName];
+    const info = Roster.info(charName);
+    const ultimate = Roster.ultimate(charName);
     const meta = getCharacterMeta(charName);
     const rewardText = unlockedRewards.has(charName)
         ? `<div class="ability reward-line"><strong>Reward:</strong> ${getRewardName(charName)}</div>`
@@ -141,59 +87,22 @@ function updateInfo(player, charName) {
                 <span>${meta.role}</span>
                 <span>${meta.difficulty}</span>
             </div>
-            <div class="ability"><strong>Passive:</strong> ${info.passive}</div>
-            <div class="ability"><strong>Ability 1 (F/K):</strong> ${info.a1}</div>
-            <div class="ability"><strong>Ability 2 (G/L):</strong> ${info.a2}</div>
-            <div class="ability"><strong>Ultimate (R/O):</strong> ${ultimate ? `${ultimate.name} - ${ultimate.description}` : 'Arcane Burst when fully charged.'}</div>
+            <div class="ability"><strong>Passive:</strong> ${info.passive.replace(/^Passive:\s*/i, '')}</div>
+            <div class="ability"><strong>Ability 1 (${Input.keyLabel(player, 'attack1')}):</strong> ${info.a1}</div>
+            <div class="ability"><strong>Ability 2 (${Input.keyLabel(player, 'attack2')}):</strong> ${info.a2}</div>
+            <div class="ability"><strong>Ultimate (${Input.keyLabel(player, 'ultimate')}):</strong> ${ultimate ? `${ultimate.name} - ${ultimate.description}` : 'Arcane Burst when fully charged.'}</div>
+            <div class="char-card-stats">${[['HP', 'hp'], ['Mana', 'mana'], ['Speed', 'speed'], ['Range', 'range'], ['Damage', 'damage'], ['Scaling', 'scaling']].map(([label, key]) => `<div><span>${label}</span><div>${renderStatPips(meta.stats[key])}</div></div>`).join('')}</div>
             ${rewardText}
         `;
     }
 }
 
 function getCharacterMeta(className) {
-    const defaults = window.DefaultCharacterSelectMeta || {
-        role: 'Specialist',
-        difficulty: 'Medium',
-        stats: { hp: 3, mana: 3, speed: 3, range: 3, damage: 4, scaling: 4 }
-    };
-    const animeDefaults = isAnimeClass(className)
-        ? { role: 'Crossover', difficulty: 'Hard', stats: { hp: 3, mana: 4, speed: 4, range: 4, damage: 4, scaling: 4 } }
-        : {};
-    return {
-        ...defaults,
-        ...animeDefaults,
-        ...(window.CharacterSelectMeta?.[className] || {}),
-        stats: {
-            ...(defaults.stats || {}),
-            ...(animeDefaults.stats || {}),
-            ...(window.CharacterSelectMeta?.[className]?.stats || {})
-        }
-    };
+    return Roster.meta(className);
 }
 
 function getCharacterSpritePath(className) {
-    const spriteMap = {
-        Priest: 'priest.png',
-        Devil: 'devil.png',
-        Fighter: 'fighter.png',
-        Mage: 'mage.png',
-        Barbarian: 'barbarian.png',
-        Spearman: 'Spearman.png',
-        Necromancer: 'necromancer.png',
-        Assassin: 'assassin.png',
-        Trapper: 'traper.png',
-        Broker: 'broker.png',
-        Gambler: 'gambler.png',
-        Sniper: 'sniper.png',
-        Alchemist: 'alchemist.png',
-        Guardian: 'guardian.png',
-        GravityMage: 'gravity_mage.png',
-        Duelist: 'duelist.png',
-        Sinbad: 'baal.png',
-        Vader: 'vader.png'
-    };
-    const fileName = spriteMap[className] || `${className.toLowerCase()}.png`;
-    return `imges/${fileName}`;
+    return Roster.spritePath(className);
 }
 
 function renderStatPips(value) {
@@ -202,15 +111,6 @@ function renderStatPips(value) {
 }
 
 function decorateCharacterButtons() {
-    const statRows = [
-        ['HP', 'hp'],
-        ['Mana', 'mana'],
-        ['Speed', 'speed'],
-        ['Range', 'range'],
-        ['Damage', 'damage'],
-        ['Scaling', 'scaling']
-    ];
-
     document.querySelectorAll('.char-btn[data-char]').forEach(btn => {
         const className = btn.getAttribute('data-char');
         const meta = getCharacterMeta(className);
@@ -223,18 +123,29 @@ function decorateCharacterButtons() {
                     <strong>${displayName}</strong>
                     <span>${meta.role} | ${meta.difficulty}</span>
                 </div>
-                ${reward ? '<div class="char-card-reward">Unlocked</div>' : ''}
-            </div>
-            <div class="char-card-details">
-                <div class="char-card-stats">
-                    ${statRows.map(([label, key]) => `
-                        <div><span>${label}</span><div>${renderStatPips(meta.stats[key])}</div></div>
-                    `).join('')}
-                </div>
-                ${reward ? `<div class="char-card-title">${reward}</div>` : ''}
+                ${reward ? '<div class="char-card-reward" title="Reward unlocked">★</div>' : ''}
             </div>
         `;
     });
+}
+
+function buildCharacterGrids() {
+    document.querySelectorAll('.character-grid').forEach(grid => {
+        Roster.keys().forEach(key => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = `char-btn${isAnimeClass(key) ? ' anime-char' : ''}`;
+            button.dataset.char = key;
+            grid.appendChild(button);
+        });
+    });
+}
+
+function updateControlHints() {
+    if (p1Selected) updateInfo('p1', p1Selected);
+    if (p2Selected) updateInfo('p2', p2Selected);
+    const hint = document.getElementById('control-hint');
+    if (hint) hint.textContent = `Double-tap left or right to dodge. Ultimates: ${Input.keyLabel('p1', 'ultimate')} / ${Input.keyLabel('p2', 'ultimate')}. Esc pauses.`;
 }
 
 function checkStart() {
@@ -291,8 +202,8 @@ function updateStockDescription() {
     if (value) value.textContent = selectedStocks === 1 ? '1 life' : `${selectedStocks} lives`;
     if (description) {
         description.textContent = selectedStocks === 1
-            ? 'Classic rounds: one KO sends you to the shop.'
-            : `Stock set: each fighter has ${selectedStocks} lives before the shop or random reroll.`;
+            ? 'Classic rounds: one KO decides the round.'
+            : `Each fighter has ${selectedStocks} lives before the round ends.`;
     }
 }
 
@@ -430,8 +341,8 @@ function getNextStoryOpponent() {
 
 function getStoryBossSelectionStatus(className) {
     if (!className || className === 'Broker') return 'locked';
-    if (className === storyCurrentOpponent && !storyUnlockedClasses.has(className)) return 'next';
     if (storyUnlockedClasses.has(className)) return 'rematch';
+    if (getStoryRoster().filter(key => !storyUnlockedClasses.has(key)).slice(0, 3).includes(className)) return 'next';
     return 'locked';
 }
 
@@ -470,16 +381,33 @@ function storyProgressText() {
 }
 
 function updateStorySelectionUI() {
+    const runMode = Modes.isRun(selectedMode);
+    const daily = selectedMode === 'daily';
+    document.getElementById('match-format-selection').hidden = storyMode || trainingMode || runMode || selectedMode === 'quick';
+    document.getElementById('modifier-selection').hidden = storyMode || trainingMode || daily;
+    document.getElementById('stock-selection').hidden = trainingMode || runMode || selectedMode === 'tag';
+    document.getElementById('round-time-selection').hidden = trainingMode || daily;
+    document.getElementById('game-speed-selection').hidden = trainingMode || daily;
+    document.querySelector('.npc-toggle').hidden = trainingMode || Modes.solo(selectedMode);
+    document.querySelector('#p2-select h2').textContent = trainingMode ? 'Training Dummy' : 'Player 2';
+    document.getElementById('start-btn').textContent = trainingMode ? 'Start Training' : 'Start Fight';
+    document.getElementById('selection-screen').querySelector('h1').textContent = selectedMode === 'play' ? 'Select Your Fighter' : Modes.label(selectedMode) + ' Setup';
+    const activeMap = storyMode ? getStoryBossRule(storySelectedOpponent).map : daily ? (Modes.dailySetup || Modes.daily()).map : selectedMap;
+    document.querySelectorAll('.map-btn').forEach(button => {
+        button.disabled = storyMode || daily;
+        button.classList.toggle('selected', button.dataset.map === activeMap);
+    });
+    updateMapDescription(activeMap);
     const status = document.getElementById('story-mode-status');
     if (status) {
         if (storyMode) {
             const nextName = storyCurrentOpponent ? formatClassName(storyCurrentOpponent) : 'All cleared';
             const selectedName = storySelectedOpponent ? formatClassName(storySelectedOpponent) : 'None';
-            const selectedLabel = storySelectedOpponent === storyCurrentOpponent ? 'Next boss' : 'Rematch boss';
+            const selectedLabel = storyUnlockedClasses.has(storySelectedOpponent) ? 'Rematch boss' : 'Available boss';
             const rule = storySelectedOpponent ? getStoryBossRule(storySelectedOpponent) : null;
             const ruleText = rule ? ` Map: <strong>${rule.map}</strong>. Modifier: <strong>${rule.modifier}</strong>.` : '';
             status.style.display = 'block';
-            status.innerHTML = `<strong>Story Mode:</strong> Start as Broker, defeat each buffed Nightmare boss to unlock them. Next unlock: <strong>${nextName}</strong>. ${selectedLabel}: <strong>${selectedName}</strong>.${ruleText} Pick any defeated boss on Player 2 to rematch. ${storyProgressText()}.`;
+            status.innerHTML = `<strong>Story Mode:</strong> Defeat bosses to unlock them. Next unlock: <strong>${nextName}</strong>. ${selectedLabel}: <strong>${selectedName}</strong>.${ruleText} Choose a difficulty and an available boss. ${storyProgressText()}.`;
         } else {
             status.style.display = 'none';
             status.textContent = '';
@@ -490,19 +418,24 @@ function updateStorySelectionUI() {
         const className = btn.getAttribute('data-char');
         const locked = storyMode && !storyUnlockedClasses.has(className);
         btn.classList.toggle('locked', locked);
+        btn.disabled = daily;
         btn.setAttribute('title', locked ? 'Locked in Story Mode. Defeat this class to unlock it.' : '');
     });
 
     decorateCharacterButtons();
     renderUnlockablesPanel();
 
+    const fixedOpponent = ['bossrush', 'survival', 'daily'].includes(selectedMode);
+    document.querySelector('#p2-select .character-grid').hidden = fixedOpponent;
+    document.querySelector('#p2-select h2').textContent = fixedOpponent ? 'Opponent' : 'Player 2';
     document.querySelectorAll('#p2-select .char-btn').forEach(btn => {
         const className = btn.getAttribute('data-char');
         const bossStatus = getStoryBossSelectionStatus(className);
         btn.classList.toggle('locked', storyMode && bossStatus === 'locked');
+        btn.disabled = daily || ['bossrush', 'survival'].includes(selectedMode);
         btn.classList.toggle('story-next', storyMode && bossStatus === 'next');
         btn.classList.toggle('story-rematch', storyMode && bossStatus === 'rematch');
-        btn.classList.toggle('selected', storyMode && className === storySelectedOpponent);
+        btn.classList.toggle('selected', className === p2Selected);
         btn.setAttribute('title', storyMode
             ? (bossStatus === 'next'
                 ? 'Next Story boss.'
@@ -513,21 +446,21 @@ function updateStorySelectionUI() {
     const npcToggle = document.getElementById('p2-npc-mode');
     const npcLevelSelect = document.getElementById('npc-level-select');
     const randomBtn = document.getElementById('random-btn');
-    if (randomBtn) randomBtn.disabled = storyMode;
+    if (randomBtn) randomBtn.disabled = storyMode || daily;
     if (storyMode) {
         if (npcToggle) {
             npcToggle.checked = true;
             npcToggle.disabled = true;
         }
         if (npcLevelSelect) {
-            npcLevelSelect.value = 'Nightmare';
-            npcLevelSelect.disabled = true;
+            npcLevelSelect.value = storyDifficulty;
+            npcLevelSelect.disabled = false;
         }
         p2IsNPC = true;
-        selectedNPCLevel = 'Nightmare';
+        selectedNPCLevel = storyDifficulty;
         updateNPCLevelVisibility();
     } else {
-        if (npcToggle) npcToggle.disabled = false;
+        if (npcToggle) npcToggle.disabled = Modes.solo(selectedMode);
         if (npcLevelSelect) npcLevelSelect.disabled = false;
     }
 
@@ -548,7 +481,12 @@ function buildNewMatchState() {
     const storyOpponent = storyMode ? storySelectedOpponent : p2Selected;
     return {
         round: 1,
-        endless: true,
+        mode: selectedMode,
+        modeLabel: Modes.label(selectedMode),
+        run: Modes.createRun(selectedMode),
+        powerUpgrades: selectedMode === 'party',
+        endless: storyMode || Modes.isRun(selectedMode) || selectedMatchFormat === 'endless',
+        targetWins: selectedMode === 'quick' ? 1 : storyMode || Modes.isRun(selectedMode) || selectedMatchFormat === 'endless' ? null : Math.ceil(Number(selectedMatchFormat) / 2),
         score: { p1: 0, p2: 0 },
         coins: { p1: 0, p2: 0 },
         upgrades: {
@@ -559,11 +497,13 @@ function buildNewMatchState() {
         randomClassMode,
         currentClasses: { p1: p1Selected, p2: storyOpponent },
         npcLevel: selectedNPCLevel,
-        modifierMode: selectedModifier,
+        modifierMode: trainingMode ? 'None' : selectedModifier,
         modifier: null,
-        gameSpeed: selectedGameSpeed,
-        stocksPerRound: selectedStocks,
+        gameSpeed: trainingMode || selectedMode === 'daily' ? 'Normal' : selectedGameSpeed,
+        stocksPerRound: trainingMode || Modes.isRun(selectedMode) || selectedMode === 'quick' ? 1 : selectedMode === 'tag' ? 3 : selectedStocks,
+        timeLimit: trainingMode ? 0 : selectedMode === 'daily' ? 90 : selectedRoundTime,
         storyMode,
+        trainingMode,
         storyOpponent,
         lastRoundSummary: null,
         recentReward: null
@@ -573,18 +513,31 @@ function buildNewMatchState() {
 function startGame() {
     if (storyMode) {
         p2IsNPC = true;
-        selectedNPCLevel = 'Nightmare';
+        selectedNPCLevel = storyDifficulty;
         storyCurrentOpponent = getNextStoryOpponent();
         if (!canSelectStoryBoss(storySelectedOpponent)) selectStoryOpponent(p2Selected);
         else p2Selected = storySelectedOpponent;
     }
     if (!p1Selected || !p2Selected) return;
 
+    if (document.getElementById('start-btn').disabled) return;
     matchState = buildNewMatchState();
+    if (!matchState.powerUpgrades) {
+        document.getElementById('selection-screen').style.display = 'none';
+        document.getElementById('game-container').style.display = 'block';
+        launchRound();
+        return;
+    }
     startTalentDraft();
 }
 
 function startTalentDraft() {
+    if (currentGame) currentGame.destroy();
+    currentGame = null;
+    Menus.setGame(null);
+    Game.activeTraining = null;
+    Game.setTrainingPanelVisible(false);
+    document.body.classList.remove('in-match');
     draftState = {
         currentPlayer: 'p1',
         remainingTalentIds: (window.TalentDefinitions || []).map(talent => talent.id),
@@ -624,6 +577,8 @@ function completeTalentDraft() {
 }
 
 function launchRound() {
+    if (currentGame) currentGame.destroy();
+    document.getElementById('message-area').textContent = '';
     const canvas = document.getElementById('gameCanvas');
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -632,28 +587,55 @@ function launchRound() {
     const p1Class = charMap[roundClasses.p1];
     const p2Class = charMap[roundClasses.p2];
     const storyRule = matchState.storyMode ? getStoryBossRule(roundClasses.p2) : null;
-    const roundMap = storyRule ? storyRule.map : selectedMap;
-    matchState.modifier = storyRule ? storyRule.modifier : resolveRoundModifier(matchState.modifierMode, matchState.modifier);
+    const modeRule = Modes.configureRound(matchState);
+    const roundMap = modeRule.map || (storyRule ? storyRule.map : selectedMap);
+    matchState.modifier = modeRule.modifier || (storyRule ? storyRule.modifier : resolveRoundModifier(matchState.modifierMode, matchState.modifier));
+    document.getElementById('game-over').style.display = 'none';
+    document.getElementById('shop-screen').style.display = 'none';
+    document.getElementById('game-container').style.display = 'block';
     matchState.storyRule = storyRule;
     updateRoundClassLabels(roundClasses);
 
-    currentGame = new Game(ctx, p1Class, p2Class, roundMap, p2IsNPC, {
+    currentGame = new Game(ctx, p1Class, p2Class, roundMap, p2IsNPC || matchState.trainingMode, {
         matchState,
         roundNumber: matchState.round,
         modifier: matchState.modifier,
-        npcLevel: matchState.npcLevel,
+        npcLevel: modeRule.npcLevel || matchState.npcLevel,
+        npcStatBonuses: Modes.solo(matchState.mode) || document.getElementById('npc-bonuses').checked,
         gameSpeed: matchState.gameSpeed,
         stocksPerRound: matchState.stocksPerRound,
         storyMode: matchState.storyMode,
         storyBoss: matchState.storyMode,
-        upgrades: matchState.upgrades,
-        talents: matchState.talents,
+        bossPhase: modeRule.bossPhase,
+        enemyStocks: modeRule.enemyStocks,
+        teams: matchState.run?.teams,
+        relics: matchState.run?.relics,
+        timeLimit: matchState.timeLimit,
+        combatFeatures: true,
+        captureHighlights: !matchState.trainingMode,
+        cosmeticFor: key => Progression.cosmeticColor(key),
+        trainingMode: matchState.trainingMode,
+        includeCrossover: document.getElementById('anime-char-toggle').checked,
+        upgrades: matchState.powerUpgrades ? matchState.upgrades : {},
+        talents: matchState.powerUpgrades || matchState.mode === 'roguelike' ? matchState.talents : {},
         onRoundEnd: handleRoundEnd
     });
+    if (matchState.run?.health != null) currentGame.player1.health = Math.max(1, currentGame.player1.maxHealth * matchState.run.health);
+    if (matchState.mode === 'online') Online.attachGame(currentGame);
+    Menus.setGame(currentGame);
+    Game.activeTraining = matchState.trainingMode ? currentGame : null;
+    Game.setTrainingPanelVisible(matchState.trainingMode);
+    document.body.classList.add('in-match');
     currentGame.start();
+    currentGame.updateUI();
 }
 
 function resolveRoundClasses() {
+    const modeClasses = Modes.roundClasses(matchState);
+    if (modeClasses) {
+        matchState.currentClasses = modeClasses;
+        return modeClasses;
+    }
     if (matchState.storyMode) {
         storyCurrentOpponent = getNextStoryOpponent();
         if (!canSelectStoryBoss(storySelectedOpponent)) selectStoryOpponent(matchState.storyOpponent || p2Selected);
@@ -684,8 +666,7 @@ function resolveRoundClasses() {
 }
 
 function formatClassName(className) {
-    if (className === 'GravityMage') return 'Gravity Mage';
-    return window.AnimeDisplayNames?.[className] || className;
+    return Roster.displayName(className);
 }
 
 function updateRoundClassLabels(roundClasses) {
@@ -694,7 +675,7 @@ function updateRoundClassLabels(roundClasses) {
     const shopP1Name = document.querySelector('#shop-p1 h2');
     const shopP2Name = document.querySelector('#shop-p2 h2');
     const npcInfo = getNPCLevelInfo(matchState?.npcLevel || selectedNPCLevel);
-    const p2Label = matchState?.storyMode ? 'Story Boss' : (p2IsNPC ? `NPC (${npcInfo.name})` : 'Player 2');
+    const p2Label = matchState?.trainingMode ? 'Dummy' : matchState?.storyMode ? 'Story Boss' : (p2IsNPC ? `NPC (${npcInfo.name})` : 'Player 2');
 
     const p1Text = `Player 1 - ${formatClassName(roundClasses.p1)}`;
     const p2Text = `${p2Label} - ${formatClassName(roundClasses.p2)}`;
@@ -774,7 +755,10 @@ function renderTalentDraft() {
     });
 
     if (draftState.currentPlayer === 'p2' && p2IsNPC) {
-        window.setTimeout(autoPickNPCTalent, 300);
+        const pendingDraft = draftState;
+        window.setTimeout(() => {
+            if (draftState === pendingDraft) autoPickNPCTalent();
+        }, 300);
     }
 }
 
@@ -830,14 +814,23 @@ function autoPickNPCTalent() {
 }
 
 function handleRoundEnd(winnerTag, roundData = {}) {
-    matchState.score[winnerTag] += 1;
-    const loserTag = winnerTag === 'p1' ? 'p2' : 'p1';
-    matchState.coins[winnerTag] += matchState.storyMode && winnerTag === 'p1' ? 4 : 3;
-    matchState.coins[loserTag] += matchState.storyMode && loserTag === 'p2' ? 0 : 2;
+    Menus.setGame(null);
+    Highlights.store(currentGame);
+    matchState.newAchievements = matchState.trainingMode ? [] : Progression.recordRound(winnerTag, matchState.currentClasses, roundData.stats, !p2IsNPC && matchState.mode !== 'online');
+    const draw = winnerTag === 'draw';
+    const loserTag = draw ? null : winnerTag === 'p1' ? 'p2' : 'p1';
+    if (!draw) {
+        matchState.score[winnerTag] += 1;
+        if (matchState.powerUpgrades) {
+            matchState.coins[winnerTag] += 3;
+            matchState.coins[loserTag] += 2;
+        }
+    }
     matchState.lastRoundSummary = {
         winnerTag,
         loserTag,
         duration: roundData.duration || 0,
+        reason: roundData.reason || 'ko',
         mapName: roundData.mapName || matchState.storyRule?.map || selectedMap,
         modifier: roundData.modifier || matchState.modifier || 'None',
         stats: roundData.stats || { p1: {}, p2: {} },
@@ -851,7 +844,6 @@ function handleRoundEnd(winnerTag, roundData = {}) {
     const unlockedNewStoryBoss = matchState.storyMode
         && winnerTag === 'p1'
         && storyOpponent
-        && storyOpponent === storyCurrentOpponent
         && !storyUnlockedClasses.has(storyOpponent);
 
     if (unlockedNewStoryBoss) {
@@ -873,6 +865,11 @@ function handleRoundEnd(winnerTag, roundData = {}) {
     }
 
     matchState.round += 1;
+    if (Modes.finishRound(matchState, winnerTag, roundData)) return;
+    if (!draw && matchState.targetWins && matchState.score[winnerTag] >= matchState.targetWins) {
+        showFinalWinner(winnerTag);
+        return;
+    }
     if (unlockedNewStoryBoss && !storyCurrentOpponent) {
         showFinalWinner('p1');
         return;
@@ -926,12 +923,17 @@ function renderRoundRecap() {
 
     const p1 = summary.stats.p1 || {};
     const p2 = summary.stats.p2 || {};
-    const winnerLabel = getPlayerRoundLabel(summary.winnerTag, summary);
+    const winnerLabel = summary.winnerTag === 'draw' ? 'Draw' : getPlayerRoundLabel(summary.winnerTag, summary);
+    const finishLabel = summary.reason === 'time' ? 'Time expired' : summary.winnerTag === 'draw' ? 'Double K.O.' : 'K.O.';
     const duration = summary.duration ? `${Math.floor(summary.duration / 60)}:${String(Math.floor(summary.duration % 60)).padStart(2, '0')}` : '--';
     const winnerStats = summary.stats[summary.winnerTag] || {};
     const loserStats = summary.stats[summary.loserTag] || {};
     const stockText = summary.stocksPerRound > 1 ? ` | ${summary.stocksPerRound}-stock` : '';
-    const chips = [
+    const chips = summary.winnerTag === 'draw' ? [
+        ['P1 taken', p1.damageTaken], ['P2 taken', p2.damageTaken],
+        ['P1 pickups', p1.pickups], ['P2 pickups', p2.pickups],
+        ['P1 ult', p1.ultimates], ['P2 ult', p2.ultimates]
+    ] : [
         ['Damage', winnerStats.damageDealt],
         ['Taken', winnerStats.damageTaken],
         ['Mana', winnerStats.manaGained],
@@ -944,7 +946,7 @@ function renderRoundRecap() {
         <div class="recap-head">
             <div>
                 <strong>${winnerLabel}</strong>
-                <span>Round ${summary.roundNumber}${stockText} | ${duration} | ${summary.mapName} | ${summary.modifier}</span>
+                <span>Round ${summary.roundNumber}${stockText} | ${duration} | ${finishLabel} | ${summary.mapName} | ${summary.modifier}</span>
             </div>
         </div>
         <div class="recap-vs">
@@ -960,9 +962,11 @@ function renderRoundRecap() {
     `;
 
     if (reward) {
-        if (matchState.recentReward) {
+        const rewards = [matchState.recentReward ? 'Unlocked: ' + matchState.recentReward : '',
+            ...(matchState.newAchievements || []).map(name => 'Achievement: ' + name)].filter(Boolean);
+        if (rewards.length) {
             reward.style.display = 'block';
-            reward.innerHTML = `<strong>Unlocked:</strong> ${matchState.recentReward}`;
+            reward.textContent = rewards.join(' · ');
         } else {
             reward.style.display = 'none';
             reward.textContent = '';
@@ -971,7 +975,25 @@ function renderRoundRecap() {
 }
 
 function showShop(winnerTag) {
+    if (!matchState.powerUpgrades) {
+        const winner = winnerTag === 'draw' ? 'Draw' : winnerTag === 'p1' ? 'Player 1 wins' : p2IsNPC ? 'NPC wins' : 'Player 2 wins';
+        const storyText = matchState.storyMode && storySelectedOpponent ? ` · Next boss: ${formatClassName(storySelectedOpponent)}` : '';
+        Modes.showRound(`${winner} · Score ${matchState.score.p1}–${matchState.score.p2}${storyText}`);
+        return;
+    }
+    document.getElementById('round-panel-title').textContent = 'Round Shop';
+    document.querySelector('#shop-screen .shop-container').hidden = false;
+    document.getElementById('run-reward-options').hidden = true;
+    document.getElementById('run-progress').hidden = true;
+    document.getElementById('shop-continue').disabled = false;
+    document.getElementById('shop-continue').textContent = 'Start Next Round';
     renderRoundRecap();
+    if (winnerTag === 'draw') {
+        document.getElementById('shop-status').textContent = `Double K.O. – round drawn. Score: ${matchState.score.p1} - ${matchState.score.p2}. Fight another round to break the tie.`;
+        updateShopUI();
+        document.getElementById('shop-screen').style.display = 'block';
+        return;
+    }
     if (matchState.storyMode) {
         const won = winnerTag === 'p1';
         const nextRule = storyCurrentOpponent ? getStoryBossRule(storyCurrentOpponent) : null;
@@ -1005,9 +1027,17 @@ function showShop(winnerTag) {
 function updateShopUI() {
     document.getElementById('shop-p1-coins').textContent = `Coins: ${matchState.coins.p1}`;
     document.getElementById('shop-p2-coins').textContent = `Coins: ${matchState.coins.p2}`;
+    for (const button of document.querySelectorAll('.shop-btn')) {
+        const { player, upgrade } = button.dataset;
+        button.disabled = (player === 'p2' && p2IsNPC) || matchState.coins[player] < upgradeCosts[upgrade];
+        if (!button.dataset.baseLabel) button.dataset.baseLabel = button.textContent;
+        const level = matchState.upgrades[player][upgrade] || 0;
+        button.textContent = button.dataset.baseLabel + (level ? ` · Lv. ${level}` : '');
+    }
 }
 
 function buyUpgrade(playerTag, upgrade) {
+    if (!matchState?.powerUpgrades) return;
     const cost = upgradeCosts[upgrade];
     if (matchState.coins[playerTag] < cost) return;
     matchState.coins[playerTag] -= cost;
@@ -1016,11 +1046,18 @@ function buyUpgrade(playerTag, upgrade) {
 }
 
 function continueAfterShop() {
+    if (!matchState || document.getElementById('shop-continue').disabled) return;
+    const reward = matchState.pendingReward;
+    if (reward && matchState.mode === 'roguelike') {
+        if (reward.kind === 'relic') matchState.run.relics.push(reward.id);
+        else matchState.talents.p1.push(reward.id);
+        matchState.pendingReward = null;
+    }
     document.getElementById('shop-screen').style.display = 'none';
     if (matchState?.storyMode) {
         if (!canSelectStoryBoss(storySelectedOpponent)) selectStoryOpponent(matchState.storyOpponent || p2Selected);
         p2Selected = storySelectedOpponent;
-        matchState.npcLevel = 'Nightmare';
+        matchState.npcLevel = storyDifficulty;
         matchState.storyOpponent = storySelectedOpponent;
         updateStorySelectionUI();
     }
@@ -1030,12 +1067,22 @@ function continueAfterShop() {
 function showFinalWinner(winnerTag) {
     const winnerText = storyMode && winnerTag === 'p1'
         ? 'Story Complete! Every class is unlocked.'
-        : (winnerTag === 'p1' ? 'Player 1 Wins the Match!' : 'Player 2 Wins the Match!');
+        : `${winnerTag === 'p1' ? 'Player 1' : p2IsNPC ? 'NPC' : 'Player 2'} Wins the Match! (${matchState.score.p1} – ${matchState.score.p2})`;
     document.getElementById('winner-text').innerText = winnerText;
+    const stats = matchState.lastRoundSummary?.stats;
+    document.getElementById('final-match-summary').textContent = stats ? `Best combos: ${stats.p1?.bestCombo || 0} – ${stats.p2?.bestCombo || 0} · Damage: ${Math.round(stats.p1?.damageDealt || 0)} – ${Math.round(stats.p2?.damageDealt || 0)}` : '';
+    if (matchState.newAchievements?.length) document.getElementById('final-match-summary').textContent += ` · Unlocked: ${matchState.newAchievements.join(', ')}`;
+    document.getElementById('final-run-progress').hidden = true;
+    const run = Modes.isRun(matchState.mode);
+    const same = document.getElementById('rematch-same');
+    const random = document.getElementById('rematch-random');
+    same.textContent = matchState.mode === 'online' ? 'Return to Room' : matchState.mode === 'daily' ? 'Retry Challenge' : run ? 'New Run' : 'Play Again (Same Classes)';
+    random.hidden = run || matchState.storyMode || matchState.mode === 'online' || matchState.mode === 'tag';
     document.getElementById('game-over').style.display = 'block';
 }
 
 function restartMatch(randomClasses = false) {
+    if (matchState?.mode === 'online') { Online.returnToRoom(); return; }
     document.getElementById('game-over').style.display = 'none';
     document.getElementById('shop-screen').style.display = 'none';
 
@@ -1046,71 +1093,193 @@ function restartMatch(randomClasses = false) {
     }
 
     matchState = buildNewMatchState();
-    startTalentDraft();
+    if (matchState.powerUpgrades) startTalentDraft();
+    else launchRound();
+}
+
+function returnToMenu() {
+    Online.close();
+    if (currentGame) currentGame.destroy();
+    currentGame = null;
+    matchState = null;
+    draftState = null;
+    Menus.setGame(null);
+    Game.activeTraining = null;
+    Game.setTrainingPanelVisible(false);
+    Input.preventGameKeys = false;
+    Input.releaseAll();
+    document.body.classList.remove('in-match');
+    ['selection-screen', 'talent-draft-screen', 'game-container', 'shop-screen', 'game-over'].forEach(id => {
+        document.getElementById(id).style.display = 'none';
+    });
+    document.getElementById('title-screen').style.display = 'block';
+    for (const id of ['other-modes-screen', 'achievements-screen', 'online-screen']) document.getElementById(id).hidden = true;
+    Sound.playMusic('menu');
+}
+
+function openSelection(mode) {
+    selectedMode = mode;
+    storyMode = mode === 'story';
+    trainingMode = mode === 'training';
+    document.getElementById('title-screen').style.display = 'none';
+    document.getElementById('other-modes-screen').hidden = true;
+    document.getElementById('selection-screen').style.display = 'block';
+    const animeToggle = document.getElementById('anime-char-toggle');
+    const npcToggle = document.getElementById('p2-npc-mode');
+    const npcLevel = document.getElementById('npc-level-select');
+    if (storyMode) {
+        loadStoryProgress();
+        p2IsNPC = true;
+        selectedNPCLevel = storyDifficulty;
+        npcLevel.value = storyDifficulty;
+        randomClassMode = false;
+        animeToggle.checked = true;
+        selectStoryOpponent();
+        selectCharacterForPlayer('p1', storyUnlockedClasses.has(p1Selected) ? p1Selected : 'Broker');
+        if (storySelectedOpponent) selectCharacterForPlayer('p2', storySelectedOpponent);
+    } else {
+        if (npcToggle.disabled) {
+            npcToggle.checked = false;
+            npcLevel.value = 'Adept';
+        }
+        p2IsNPC = npcToggle.checked;
+        selectedNPCLevel = npcLevel.value;
+        if (trainingMode) randomClassMode = false;
+    }
+    document.querySelectorAll('.char-btn.anime-char').forEach(button => {
+        button.hidden = !animeToggle.checked;
+        if (button.hidden) button.classList.remove('selected');
+    });
+    if (!animeToggle.checked) {
+        if (isAnimeClass(p1Selected)) {
+            p1Selected = null;
+            document.getElementById('p1-info').replaceChildren();
+        }
+        if (isAnimeClass(p2Selected)) {
+            p2Selected = null;
+            document.getElementById('p2-info').replaceChildren();
+        }
+    }
+    if (trainingMode) {
+        if (!p1Selected) selectCharacterForPlayer('p1', 'Fighter');
+        if (!p2Selected) selectCharacterForPlayer('p2', 'Barbarian');
+    }
+    if (Modes.solo(mode)) {
+        p2IsNPC = true;
+        npcToggle.checked = true;
+        npcToggle.disabled = true;
+        if (!p1Selected) selectCharacterForPlayer('p1', 'Fighter');
+        if (!p2Selected) selectCharacterForPlayer('p2', 'Barbarian');
+    }
+    if (Modes.isRun(mode) || mode === 'tag' || mode === 'quick') randomClassMode = false;
+    Modes.setup(mode);
+    updateNPCLevelVisibility();
+    updateNPCLevelDescription();
+    updateStorySelectionUI();
+    updateControlHints();
+    updateRandomClassHint();
+}
+
+function buildMapPreviews() {
+    const container = document.querySelector('.map-btns');
+    container.replaceChildren();
+    [{ name: 'Random' }, ...MapLayouts].forEach(layout => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `map-btn${layout.name === selectedMap ? ' selected' : ''}`;
+        button.dataset.map = layout.name;
+        const name = document.createElement('span');
+        name.textContent = layout.name;
+        if (layout.platforms) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 160;
+            canvas.height = 96;
+            canvas.setAttribute('aria-hidden', 'true');
+            const ctx = canvas.getContext('2d');
+            const width = layout.width || 1280;
+            const height = layout.height || 800;
+            const theme = Game.prototype.getMapTheme(layout.theme || layout.name);
+            const sky = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            sky.addColorStop(0, theme.skyTop);
+            sky.addColorStop(1, theme.skyBottom);
+            ctx.fillStyle = sky;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.scale(canvas.width / width, canvas.height / height);
+            ctx.fillStyle = theme.floorTop;
+            ctx.fillRect(0, height - 100, width, 100);
+            layout.platforms.forEach(platform => {
+                ctx.fillStyle = platform.breakable ? '#fb7185' : platform.moving ? '#7dd3fc' : theme.platformTop;
+                ctx.fillRect(platform.x, platform.y, platform.w, Math.max(platform.h, 18));
+            });
+            if (layout.interaction?.shrine) {
+                const shrine = layout.interaction.shrine;
+                ctx.beginPath();
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 16;
+                ctx.arc(shrine.x, shrine.y, 95, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            for (const portal of layout.interaction?.portals || []) {
+                ctx.beginPath();
+                ctx.strokeStyle = '#c084fc';
+                ctx.lineWidth = 16;
+                ctx.ellipse(portal.x, portal.y, 35, 72, 0, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+            button.appendChild(canvas);
+        } else {
+            const random = document.createElement('span');
+            random.className = 'random-map-preview';
+            random.textContent = '?';
+            button.appendChild(random);
+        }
+        button.appendChild(name);
+        container.appendChild(button);
+    });
+}
+
+function updateMapDescription(name) {
+    const field = document.getElementById('map-description');
+    const layout = MapLayouts.find(map => map.name === name);
+    field.textContent = layout?.description || (name === 'Random' ? 'A random arena each round.' : '');
 }
 
 document.addEventListener('DOMContentLoaded', () => {
-    const titleScreen = document.getElementById('title-screen');
-    const selectionScreen = document.getElementById('selection-screen');
     const playBtn = document.getElementById('to-selection-btn');
     const storyBtn = document.getElementById('story-mode-btn');
     const titleUnlockablesBtn = document.getElementById('title-unlockables-btn');
     const titleUnlockablesPanel = document.getElementById('title-unlockables-panel');
-    const animeToggle = document.getElementById('anime-char-toggle');
     const stockSlider = document.getElementById('stock-slider');
-    if (window.addAnimeCharacterButtons) window.addAnimeCharacterButtons();
+    buildCharacterGrids();
+    buildMapPreviews();
+    Menus.init();
+    Progression.load();
+    Progression.init();
+    Modes.init();
+    Highlights.init();
+    Online.init();
+    Menus.setGame(null);
+    Assets.preload(Roster.allSpritePaths());
+    Sound.playMusic('menu');
     loadRewards();
     decorateCharacterButtons();
 
-    if (playBtn) {
-        playBtn.addEventListener('click', () => {
-            storyMode = false;
-            if (titleScreen) titleScreen.style.display = 'none';
-            if (selectionScreen) selectionScreen.style.display = 'block';
-
-            // Hide/Show anime characters based on toggle
-            const showAnime = animeToggle ? animeToggle.checked : true;
-            document.querySelectorAll('.char-btn.anime-char').forEach(btn => {
-                btn.style.display = showAnime ? 'block' : 'none';
-            });
-            
-            // If p1 or p2 had an anime character selected and it's disabled, clear it
-            if (!showAnime) {
-                if (isAnimeClass(p1Selected)) {
-                    p1Selected = null;
-                    document.getElementById('p1-info').innerHTML = '';
-                }
-                if (isAnimeClass(p2Selected)) {
-                    p2Selected = null;
-                    document.getElementById('p2-info').innerHTML = '';
-                }
-                document.querySelectorAll('.char-btn.anime-char').forEach(b => b.classList.remove('selected'));
-                checkStart();
-            }
-            updateStorySelectionUI();
-        });
-    }
-
-    if (storyBtn) {
-        storyBtn.addEventListener('click', () => {
-            storyMode = true;
-            loadStoryProgress();
-            p2IsNPC = true;
-            selectedNPCLevel = 'Nightmare';
-            randomClassMode = false;
-            if (animeToggle) animeToggle.checked = true;
-            document.querySelectorAll('.char-btn.anime-char').forEach(btn => {
-                btn.style.display = 'block';
-            });
-            selectStoryOpponent();
-            const starter = storyUnlockedClasses.has(p1Selected) ? p1Selected : 'Broker';
-            selectCharacterForPlayer('p1', starter);
-            if (storySelectedOpponent) selectCharacterForPlayer('p2', storySelectedOpponent);
-            if (titleScreen) titleScreen.style.display = 'none';
-            if (selectionScreen) selectionScreen.style.display = 'block';
-            updateStorySelectionUI();
-        });
-    }
+    playBtn.addEventListener('click', () => openSelection('play'));
+    storyBtn.addEventListener('click', () => openSelection('story'));
+    document.getElementById('round-time').addEventListener('change', event => { selectedRoundTime = Number(event.target.value); });
+    document.getElementById('selection-back').addEventListener('click', returnToMenu);
+    document.getElementById('quit-match-btn').addEventListener('click', returnToMenu);
+    document.getElementById('shop-quit').addEventListener('click', returnToMenu);
+    document.getElementById('game-over-menu').addEventListener('click', returnToMenu);
+    document.getElementById('draft-back').addEventListener('click', () => {
+        draftState = null;
+        matchState = null;
+        document.getElementById('talent-draft-screen').style.display = 'none';
+        document.getElementById('selection-screen').style.display = 'block';
+    });
+    document.getElementById('match-format').addEventListener('change', event => {
+        selectedMatchFormat = event.target.value;
+    });
 
     if (titleUnlockablesBtn && titleUnlockablesPanel) {
         titleUnlockablesBtn.addEventListener('click', () => {
@@ -1134,8 +1303,9 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', (e) => {
             if (storyMode) return;
             document.querySelectorAll('.map-btn').forEach(b => b.classList.remove('selected'));
-            e.target.classList.add('selected');
-            selectedMap = e.target.getAttribute('data-map');
+            e.currentTarget.classList.add('selected');
+            selectedMap = e.currentTarget.getAttribute('data-map');
+            updateMapDescription(selectedMap);
         });
     });
 
@@ -1179,6 +1349,7 @@ document.addEventListener('DOMContentLoaded', () => {
         selectedNPCLevel = npcLevelSelect.value || selectedNPCLevel;
         npcLevelSelect.addEventListener('change', (e) => {
             selectedNPCLevel = e.target.value;
+            if (storyMode) storyDifficulty = e.target.value;
             updateNPCLevelDescription();
         });
     }
@@ -1187,7 +1358,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', (e) => {
             const selectedButton = e.currentTarget;
             const chosen = selectedButton.getAttribute('data-char');
-            if (storyMode && !storyUnlockedClasses.has(chosen)) return;
+            if (selectedMode === 'daily' || (storyMode && !storyUnlockedClasses.has(chosen))) return;
             document.querySelectorAll('#p1-select .char-btn').forEach(b => b.classList.remove('selected'));
             selectedButton.classList.add('selected');
             p1Selected = chosen;
@@ -1205,6 +1376,7 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.addEventListener('click', (e) => {
             const selectedButton = e.currentTarget;
             const chosen = selectedButton.getAttribute('data-char');
+            if (selectedMode === 'daily') return;
             if (storyMode) {
                 selectStoryBossForFight(chosen);
                 checkStart();
@@ -1236,18 +1408,15 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     window.addEventListener('keydown', (e) => {
+        if (e.defaultPrevented || e.repeat || Menus.dialog.open || e.target.closest?.('button, input, select, textarea')) return;
         if (e.key === 'Enter' && p1Selected && p2Selected && document.getElementById('selection-screen').style.display !== 'none') {
             startGame();
-        }
-
-        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.key)) {
-            e.preventDefault();
         }
     });
 
     const hint = document.createElement('div');
     hint.className = 'key-hint';
-    hint.textContent = "Press Enter to Start. Ultimates use R / O once your gold bar is full.";
+    hint.id = 'control-hint';
     const selectionScreenForHints = document.querySelector('#selection-screen');
     if (selectionScreenForHints) selectionScreenForHints.appendChild(hint);
     const randomHint = document.createElement('div');
@@ -1261,4 +1430,5 @@ document.addEventListener('DOMContentLoaded', () => {
     loadStoryProgress();
     updateStorySelectionUI();
     updateRandomClassHint();
+    updateControlHints();
 });
