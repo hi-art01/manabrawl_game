@@ -2,11 +2,28 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomInt, randomUUID } = require('node:crypto');
+const { gzipSync } = require('node:zlib');
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg' };
 
+// Deliver the startup scripts in document order with the page so a failed
+// individual script request cannot leave the menu partially initialized.
+function buildGamePage() {
+    const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+    const bundled = html.replace(/<script src="(js\/[^"?]+\.js)(?:\?[^"]*)?"><\/script>/g, (_, file) => {
+        const source = fs.readFileSync(path.join(__dirname, file), 'utf8');
+        return '<script>\n' + source.replace(/<\/script/gi, '<\\/script') + '\n</script>';
+    }).replace(/<link rel="stylesheet" href="(style\.css)(?:\?[^"]*)?">/, (_, file) => {
+        const css = fs.readFileSync(path.join(__dirname, file), 'utf8');
+        return '<style>\n' + css + '\n</style>';
+    });
+    const content = Buffer.from(bundled);
+    return { content, compressed: gzipSync(content) };
+}
+
 function createServer() {
+    const gamePage = buildGamePage();
     const rooms = new Map();
     const ttl = 90000;
     function json(response, status, body) {
@@ -75,6 +92,16 @@ function createServer() {
             const url = new URL(request.url, 'http://localhost');
             if (url.pathname === '/api/rooms' || url.pathname.startsWith('/api/rooms/')) {
                 return await api(request, response, url);
+            }
+            if (['/', '/index.html'].includes(url.pathname) && ['GET', 'HEAD'].includes(request.method)) {
+                const gzip = (request.headers['accept-encoding'] || '').split(',').some(encoding => {
+                    const [name, quality = 'q=1'] = encoding.trim().toLowerCase().split(';');
+                    return name.trim() === 'gzip' && Number(quality.trim().slice(2)) > 0;
+                });
+                const content = gzip ? gamePage.compressed : gamePage.content;
+                const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Vary': 'Accept-Encoding', 'Content-Length': content.length };
+                if (gzip) headers['Content-Encoding'] = 'gzip';
+                return response.writeHead(200, headers).end(request.method === 'HEAD' ? undefined : content);
             }
             const name = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
             const file = path.resolve(__dirname, '.' + name);

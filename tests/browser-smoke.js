@@ -18,6 +18,7 @@ async function verify() {
         });
         const url = `http://127.0.0.1:${server.address().port}/`;
         await page.goto(url);
+        assert.equal(await page.locator('script[src^="js/"]').count(), 0, 'Server delivers game scripts with the homepage');
         await page.locator('#settings-btn').click();
         await page.locator('#settings-dialog').waitFor({ state: 'visible' });
         await page.locator('#setting-damageNumbers').uncheck();

@@ -181,14 +181,21 @@ const Online = {
         const headers = {};
         if (session) headers.Authorization = 'Bearer ' + session.token;
         if (data) headers['Content-Type'] = 'application/json';
-        const response = await fetch('/api/rooms' + path, {
-            method, headers, body: data ? JSON.stringify(data) : undefined, keepalive,
-            signal: keepalive ? undefined : AbortSignal.timeout(15000)
-        });
-        const result = await response.json().catch(() => null);
-        if (!result) throw new Error('Online rooms require the Mana Brawl web server.');
-        if (!response.ok) throw new Error(result.error || 'Room request failed.');
-        return result;
+        for (let attempt = 0; attempt < 3; attempt++) {
+            const response = await fetch('/api/rooms' + path, {
+                method, headers, body: data ? JSON.stringify(data) : undefined, keepalive,
+                signal: keepalive ? undefined : AbortSignal.timeout(15000)
+            });
+            const result = await response.json().catch(() => null);
+            if (result) {
+                if (!response.ok) throw new Error(result.error || 'Room request failed.');
+                return result;
+            }
+            // A hosting gateway can temporarily return a plain error page.
+            if (keepalive || ![404, 502, 503, 504].includes(response.status) || attempt === 2) break;
+            await new Promise(resolve => setTimeout(resolve, 300 * (attempt + 1)));
+        }
+        throw new Error('The room server could not be reached. Try again shortly.');
     },
     leaveRoom() {
         const session = this.session;
