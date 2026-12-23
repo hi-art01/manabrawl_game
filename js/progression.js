@@ -171,7 +171,7 @@ const Progression = {
             const record = this.mastery(key);
             const item = document.createElement('article');
             item.className = 'mastery-card';
-            item.innerHTML = `<img src="${Roster.spritePath(key)}" alt=""><div><strong>${Roster.displayName(key)}</strong><p>Lv. ${record.level} · ${record.title}</p><progress max="250" value="${record.xp % 250}"></progress><small>${record.wins}/${record.fights} wins</small></div>`;
+            item.innerHTML = `<img data-sprite="${Roster.spritePath(key)}" alt=""><div><strong>${Roster.displayName(key)}</strong><p>Lv. ${record.level} · ${record.title}</p><progress max="250" value="${record.xp % 250}"></progress><small>${record.wins}/${record.fights} wins</small></div>`;
             const select = document.createElement('select');
             select.setAttribute('aria-label', Roster.displayName(key) + ' skin');
             for (const [id, label] of this.cosmeticOptions(key)) select.add(new Option(label, id));

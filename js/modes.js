@@ -71,7 +71,7 @@ const Modes = {
                 button.className = 'mode-card mode-tile';
                 button.dataset.mode = id;
                 if (id === 'training') button.id = 'training-mode-btn';
-                button.innerHTML = `<div class="mode-art"><img src="${Roster.spritePath(fighter)}" alt=""></div><div class="mode-copy"><strong>${title}</strong><p>${desc}</p><span class="mode-spec">${players} <span>${rule}</span></span><small class="mode-record" hidden></small></div>`;
+                button.innerHTML = `<div class="mode-art"><img data-sprite="${Roster.spritePath(fighter)}" alt=""></div><div class="mode-copy"><strong>${title}</strong><p>${desc}</p><span class="mode-spec">${players} <span>${rule}</span></span><small class="mode-record" hidden></small></div>`;
                 button.addEventListener('click', () => {
                     document.getElementById('other-modes-screen').hidden = true;
                     if (id === 'online') Online.open();
@@ -185,7 +185,7 @@ const Modes = {
         const tile = document.createElement('div');
         tile.className = 'route-fighter' + (state ? ' ' + state : '');
         const image = document.createElement('img');
-        image.src = Roster.spritePath(key);
+        image.dataset.sprite = Roster.spritePath(key);
         image.alt = '';
         const copy = document.createElement('div');
         const caption = document.createElement('small');

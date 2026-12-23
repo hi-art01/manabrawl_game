@@ -9,16 +9,30 @@ async function verify() {
     try {
         const page = await browser.newPage({ viewport: { width: 1024, height: 640 } });
         const errors = [];
+        let spriteFailureInjected = false;
+        await page.route('**/imges/priest.png', async route => {
+            if (!spriteFailureInjected) {
+                spriteFailureInjected = true;
+                await route.fulfill({ status: 404, body: 'Temporary image delivery failure' });
+                return;
+            }
+            await route.continue();
+        });
         page.on('pageerror', error => errors.push(error.message));
         page.on('console', message => {
-            if (message.type() === 'error') errors.push(message.text());
+            if (message.type() === 'error' &&
+                !(spriteFailureInjected && message.location().url.endsWith('/imges/priest.png') && message.text().includes('404'))) errors.push(message.text());
         });
         page.on('response', response => {
-            if (response.status() >= 400 && !response.url().endsWith('/favicon.ico')) errors.push(`${response.status()} ${response.url()}`);
+            if (response.status() >= 400 && !response.url().endsWith('/favicon.ico') &&
+                !(response.status() === 404 && spriteFailureInjected && response.url().endsWith('/imges/priest.png'))) errors.push(`${response.status()} ${response.url()}`);
         });
         const url = `http://127.0.0.1:${server.address().port}/`;
         await page.goto(url);
         assert.equal(await page.locator('script[src^="js/"]').count(), 0, 'Server delivers game scripts with the homepage');
+        await page.waitForFunction(() => Roster.allSpritePaths().every(src => Assets.isReady(Assets.image(src))), null, { timeout: 45000 });
+        await page.waitForFunction(() => Array.from(document.querySelectorAll('img[data-sprite]')).every(img => img.complete && img.naturalWidth > 0), null, { timeout: 15000 });
+        assert.equal(spriteFailureInjected, true);
         await page.locator('#settings-btn').click();
         await page.locator('#settings-dialog').waitFor({ state: 'visible' });
         await page.locator('#setting-damageNumbers').uncheck();

@@ -198,7 +198,7 @@ const Story = {
         const nodes = chapter.bosses.map((key, index) => {
             const status = getStoryBossSelectionStatus(key);
             return `<button type="button" class="story-node ${status}" data-boss="${key}" style="--order: ${index}" aria-pressed="${key === storySelectedOpponent}"${status === 'locked' ? ' disabled' : ''}>
-                <span class="story-portrait"><img src="${Roster.spritePath(key)}" alt=""></span><strong>${Roster.displayName(key)}</strong>${status === 'locked' ? '<span class="story-stars">Locked</span>' : this.starRow(key)}</button>`;
+                <span class="story-portrait"><img data-sprite="${Roster.spritePath(key)}" alt=""></span><strong>${Roster.displayName(key)}</strong>${status === 'locked' ? '<span class="story-stars">Locked</span>' : this.starRow(key)}</button>`;
         });
         // Redrawing replaces the buttons, so hand keyboard focus back to the same one.
         const focused = map.contains(document.activeElement) ? { ...document.activeElement.dataset } : null;
@@ -234,7 +234,7 @@ const Story = {
             const order = gained.indexOf(goal.id);
             return `<li class="${record[goal.id] ? 'met' : ''}${order >= 0 ? ' gained' : ''}" style="--order: ${order}"><b>${record[goal.id] ? '★' : '☆'}</b>${goal.text}</li>`;
         });
-        return `<div class="contract-head"><img src="${Roster.spritePath(key)}" alt="">
+        return `<div class="contract-head"><img data-sprite="${Roster.spritePath(key)}" alt="">
             <div><small>${this.place(key)} · ${Roster.meta(key).role}</small><h3>${Roster.displayName(key)}</h3>
                 <p class="contract-line">${this.say(key, moment)}</p><ul class="contract-stars">${stars.join('')}</ul></div></div>`;
     },
@@ -267,7 +267,7 @@ const Story = {
     showEnding() {
         const crew = this.roster().map((key, index) => {
             const name = Roster.displayName(key);
-            return `<img src="${Roster.spritePath(key)}" alt="${name}" title="${name}" style="--order: ${index}">`;
+            return `<img data-sprite="${Roster.spritePath(key)}" alt="${name}" title="${name}" style="--order: ${index}">`;
         });
         document.getElementById('final-match-summary').innerHTML = `<div class="contract fresh story-ending">
             <p class="contract-line">${this.epilogue}</p>

@@ -72,7 +72,9 @@ const Online = {
         byId('online-host-state').textContent = this.role === 'host' || connected ? 'In room' : 'Connecting';
         byId('online-guest-state').textContent = connected ? 'Connected' : this.joined ? 'Joined · Connecting' : 'Waiting for a player';
         const key = byId('online-fighter').value;
-        if (Roster.has(key)) byId('online-fighter-portrait').src = Roster.spritePath(key);
+        if (Roster.has(key) && byId('online-fighter-portrait').dataset.sprite !== Roster.spritePath(key)) {
+            byId('online-fighter-portrait').dataset.sprite = Roster.spritePath(key);
+        }
         const remote = this.role === 'host' ? this.guestFighter : this.hostFighter;
         byId('online-opponent').hidden = !remote;
         byId('online-opponent').textContent = remote ? 'Friend: ' + Roster.displayName(remote) : '';

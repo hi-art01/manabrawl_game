@@ -112,7 +112,10 @@ function createServer() {
             const type = mime[path.extname(file).toLowerCase()];
             if (!type || !['GET', 'HEAD'].includes(request.method)) return response.writeHead(404).end();
             const content = await fs.promises.readFile(file);
-            response.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache' }).end(request.method === 'HEAD' ? undefined : content);
+            response.writeHead(200, {
+                'Content-Type': type,
+                'Cache-Control': relative.startsWith('imges/') ? 'public, max-age=3600' : 'no-cache'
+            }).end(request.method === 'HEAD' ? undefined : content);
         } catch (error) {
             if (!response.headersSent) json(response, error.code === 'ENOENT' ? 404 : 400, { error: 'Request could not be completed.' });
             else response.end();

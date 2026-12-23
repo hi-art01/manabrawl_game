@@ -734,7 +734,7 @@ Game.install(class GameRender {
                         slot.className = 'team-slot';
                         const image = document.createElement('img');
                         image.alt = Roster.displayName(member.key);
-                        image.src = Roster.spritePath(member.key);
+                        image.dataset.sprite = Roster.spritePath(member.key);
                         const meter = document.createElement('progress');
                         meter.max = 100;
                         slot.append(image, meter);

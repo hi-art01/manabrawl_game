@@ -101,7 +101,7 @@ function decorateCharacterButtons() {
         const reward = unlockedRewards.has(className) ? getRewardName(className) : '';
         btn.innerHTML = `
             <div class="char-card-head">
-                <img class="char-card-portrait" src="${getCharacterSpritePath(className)}" alt="">
+                <img class="char-card-portrait" data-sprite="${getCharacterSpritePath(className)}" alt="">
                 <div class="char-card-main">
                     <strong>${displayName}</strong>
                     <span>${meta.role} | ${meta.difficulty}</span>

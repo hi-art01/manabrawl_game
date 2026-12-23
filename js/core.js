@@ -37,6 +37,8 @@
 
     const Assets = {
         cache: new Map(),
+        queue: [],
+        loading: 0,
 
         image(src) {
             if (!src) return null;
@@ -45,13 +47,77 @@
                 if (typeof root.Image === 'function') {
                     img = new root.Image();
                     img.decoding = 'async';
-                    img.src = src;
+                    img.assetReady = new Promise(resolve => {
+                        this.queue.push({ src, img, resolve });
+                    });
                 } else {
                     img = { src, complete: false, naturalWidth: 0 };
                 }
                 this.cache.set(src, img);
+                this.loadQueued();
             }
             return img;
+        },
+
+        loadQueued() {
+            while (this.loading < 6 && this.queue.length) {
+                const { src, img, resolve } = this.queue.shift();
+                this.loading++;
+                this.loadImage(src, img).finally(() => {
+                    this.loading--;
+                    resolve(img);
+                    this.loadQueued();
+                });
+            }
+        },
+
+        async loadImage(src, img) {
+            for (let attempt = 0; attempt < 7; attempt++) {
+                let objectUrl;
+                try {
+                    const url = new URL(src, root.location.href);
+                    if (attempt) url.searchParams.set('retry', Date.now() + '-' + attempt);
+                    if (['http:', 'https:'].includes(url.protocol)) {
+                        const response = await root.fetch(url, { signal: AbortSignal.timeout(15000) });
+                        if (!response.ok) throw new Error('Image request failed');
+                        objectUrl = URL.createObjectURL(await response.blob());
+                        img.src = objectUrl;
+                    } else {
+                        img.src = url.href;
+                    }
+                    await img.decode();
+                    return;
+                } catch (error) {
+                    if (objectUrl) URL.revokeObjectURL(objectUrl);
+                    if (attempt < 6) await new Promise(resolve => root.setTimeout(resolve, 150 * (attempt + 1)));
+                }
+            }
+            img.removeAttribute('src');
+        },
+
+        bindPortrait(element) {
+            const src = element.dataset.sprite;
+            if (!src) return;
+            element.removeAttribute('src');
+            const image = this.image(src);
+            image.assetReady.then(() => {
+                if (element.dataset.sprite === src && this.isReady(image)) element.src = image.src;
+            });
+        },
+
+        observePortraits(document) {
+            const selector = 'img[data-sprite]';
+            const bind = element => {
+                if (element.matches?.(selector)) this.bindPortrait(element);
+                element.querySelectorAll?.(selector).forEach(img => this.bindPortrait(img));
+            };
+            new root.MutationObserver(records => {
+                for (const record of records) {
+                    if (record.type === 'attributes') bind(record.target);
+                    else record.addedNodes.forEach(bind);
+                }
+            }).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-sprite'] });
+            bind(document.documentElement);
         },
 
         isReady(img) {
@@ -65,20 +131,12 @@
                 done += 1;
                 if (onProgress) onProgress(done, unique.length);
             };
-            return Promise.all(unique.map(src => new Promise(resolve => {
+            return Promise.all(unique.map(async src => {
                 const img = this.image(src);
-                if (!img.addEventListener || img.complete) {
-                    finishOne();
-                    resolve(img);
-                    return;
-                }
-                const settle = () => {
-                    finishOne();
-                    resolve(img);
-                };
-                img.addEventListener('load', settle, { once: true });
-                img.addEventListener('error', settle, { once: true });
-            })));
+                await img.assetReady;
+                finishOne();
+                return img;
+            }));
         }
     };
 
@@ -148,4 +206,5 @@
     root.EventBus = EventBus;
     root.Assets = Assets;
     root.Settings = Settings;
+    if (root.document && root.MutationObserver) Assets.observePortraits(root.document);
 })(typeof window !== 'undefined' ? window : globalThis);
