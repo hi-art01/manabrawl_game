@@ -1,23 +1,7 @@
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
-const http = require('node:http');
-const fs = require('node:fs');
-const path = require('node:path');
-
-const root = path.resolve(__dirname, '..');
-const mime = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.jpg': 'image/jpeg' };
-const server = http.createServer((request, response) => {
-    const url = new URL(request.url, 'http://localhost');
-    const file = path.resolve(root, '.' + (url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname)));
-    if (!file.startsWith(root + path.sep)) {
-        response.writeHead(403).end();
-        return;
-    }
-    fs.readFile(file, (error, body) => {
-        if (error) response.writeHead(404).end();
-        else response.writeHead(200, { 'Content-Type': mime[path.extname(file)] || 'application/octet-stream' }).end(body);
-    });
-});
+const { createServer } = require('../server');
+const server = createServer();
 
 async function verify() {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -212,6 +196,20 @@ async function verify() {
         await page.locator('#story-mode-btn').click();
         assert.equal(await page.locator('#p1-select [data-char="Broker"]').evaluate(button => button.classList.contains('selected')), true);
         assert.equal(await page.locator('#p2-select [data-char="Priest"]').evaluate(button => button.classList.contains('selected')), true);
+        assert.equal(await page.locator('.story-node').count(), 5);
+        assert.equal(await page.locator('#story-boss h3').innerText(), 'Priest');
+        assert.equal(await page.locator('#map-selection').isVisible(), false);
+        assert.equal(await page.locator('#start-btn').innerText(), 'Fight Priest');
+        await page.locator('#start-btn').click();
+        await page.evaluate(() => currentGame.roundOver('p2'));
+        assert.equal(await page.locator('#round-panel-title').innerText(), 'Contract Refused');
+        await page.locator('#shop-continue').click();
+        await page.evaluate(() => currentGame.roundOver('p1'));
+        assert.equal(await page.locator('#round-panel-title').innerText(), 'Contract Signed');
+        assert.equal(await page.locator('#shop-continue').innerText(), 'Next: Devil');
+        await page.locator('#story-map-btn').click();
+        assert.equal(await page.locator('.story-node.rematch').count(), 1);
+        assert.equal(await page.locator('#start-btn').innerText(), 'Fight Devil');
         await page.locator('#selection-back').click();
 
         // Verify every fighter can render on the largest map during countdown and combat.
@@ -246,12 +244,14 @@ async function verify() {
                 await room.locator('[data-mode="online"]').click();
             }
             await page.locator('#online-host').click();
-            await page.waitForFunction(() => document.getElementById('online-code-out').value.length > 20);
-            await guest.locator('#online-code-in').fill(await page.locator('#online-code-out').inputValue());
+            await page.locator('#online-controls').waitFor({ state: 'visible' });
+            const code = await page.locator('#online-code-out').inputValue();
+            assert.match(code, /^[A-Z2-9]{6}$/);
+            assert.equal(await page.locator('#online-player-count').textContent(), '1 / 2');
+            await guest.locator('#online-code-in').fill(code.toLowerCase());
             await guest.locator('#online-join').click();
-            await guest.waitForFunction(() => document.getElementById('online-code-out').value.length > 20);
-            await page.locator('#online-code-in').fill(await guest.locator('#online-code-out').inputValue());
-            await page.locator('#online-accept').click();
+            await guest.locator('#online-controls').waitFor({ state: 'visible' });
+            await page.waitForFunction(() => document.getElementById('online-player-count').textContent === '2 / 2');
             await page.waitForFunction(() => Online.channel?.readyState === 'open' && !!Online.guestFighter);
             await page.locator('#online-start').click();
             await guest.waitForFunction(() => Online.playing);

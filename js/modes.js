@@ -168,6 +168,7 @@ const Modes = {
             case 'tournament': return { title: run.stage === (run.cpu ? 2 : 3) ? 'GRAND FINAL' : 'SEMIFINAL', splash: true };
             case 'daily': return { title: 'DAILY CHALLENGE', note: run.daily.objective, splash: true };
             case 'quick': return { title: 'QUICK FIGHT', splash: true };
+            case 'story': return Story.intro(state);
             default: return { title: state.mode === 'tag' && state.round === 1 ? 'TAG TEAM BATTLE' : `ROUND ${state.round}`, splash: state.round === 1 };
         }
     },

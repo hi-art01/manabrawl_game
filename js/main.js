@@ -3,23 +3,6 @@ const charMap = Object.fromEntries(Roster.keys().map(key => [key, Roster.classFo
 const upgradeCosts = { health: 2, mana: 2, speed: 3, damage: 3, potionPower: 2, potionDrops: 2, ultimateFocus: 4 };
 const STORY_STORAGE_KEY = 'manaBrawlStoryUnlocks';
 const REWARD_STORAGE_KEY = 'manaBrawlRewards';
-const STORY_BASE_ORDER = [
-    'Priest',
-    'Devil',
-    'Fighter',
-    'Mage',
-    'Barbarian',
-    'Spearman',
-    'Necromancer',
-    'Assassin',
-    'Trapper',
-    'Gambler',
-    'Sniper',
-    'Alchemist',
-    'Guardian',
-    'GravityMage',
-    'Duelist'
-];
 
 let p1Selected = null;
 let p2Selected = null;
@@ -238,10 +221,7 @@ function resolveRoundModifier(mode, previousModifier = null) {
 }
 
 function getStoryRoster() {
-    const orderedClasses = [...STORY_BASE_ORDER, ...(window.AnimeCharacterNames || [])];
-    const orderedSet = new Set(orderedClasses);
-    const fallbackClasses = Object.keys(charMap).filter(className => className !== 'Broker' && !orderedSet.has(className));
-    return [...orderedClasses, ...fallbackClasses].filter(className => charMap[className] && className !== 'Broker');
+    return Story.roster();
 }
 
 function getUnlockedStoryBosses() {
@@ -259,6 +239,7 @@ function loadStoryProgress() {
     } catch (error) {
         storyUnlockedClasses = new Set(['Broker']);
     }
+    Story.adopt(storyUnlockedClasses);
 }
 
 function saveStoryProgress() {
@@ -375,11 +356,6 @@ function getStoryBossRule(className) {
     };
 }
 
-function storyProgressText() {
-    const total = getStoryRoster().length + 1;
-    return `${storyUnlockedClasses.size} / ${total} classes unlocked`;
-}
-
 function updateStorySelectionUI() {
     const runMode = Modes.isRun(selectedMode);
     const daily = selectedMode === 'daily';
@@ -388,37 +364,27 @@ function updateStorySelectionUI() {
     document.getElementById('stock-selection').hidden = trainingMode || runMode || selectedMode === 'tag';
     document.getElementById('round-time-selection').hidden = trainingMode || daily;
     document.getElementById('game-speed-selection').hidden = trainingMode || daily;
+    // Story bosses bring their own arena, so the campaign shows it on the contract instead.
+    document.getElementById('selection-screen').classList.toggle('story-setup', storyMode);
+    document.getElementById('map-selection').hidden = storyMode;
     document.querySelector('.npc-toggle').hidden = trainingMode || Modes.solo(selectedMode);
-    document.querySelector('#p2-select h2').textContent = trainingMode ? 'Training Dummy' : 'Player 2';
-    document.getElementById('start-btn').textContent = trainingMode ? 'Start Training' : 'Start Fight';
-    document.getElementById('selection-screen').querySelector('h1').textContent = selectedMode === 'play' ? 'Select Your Fighter' : Modes.label(selectedMode) + ' Setup';
+    document.querySelector('.npc-toggle-row').hidden = storyMode;
+    document.querySelector('label[for="npc-level-select"]').textContent = storyMode ? 'Difficulty' : 'NPC Level';
+    document.getElementById('start-btn').textContent = trainingMode ? 'Start Training' : storyMode ? `Fight ${formatClassName(storySelectedOpponent)}` : 'Start Fight';
+    document.querySelector('#selection-screen > h1').textContent = selectedMode === 'play' ? 'Select Your Fighter' : storyMode ? 'Story Mode' : Modes.label(selectedMode) + ' Setup';
     const activeMap = storyMode ? getStoryBossRule(storySelectedOpponent).map : daily ? (Modes.dailySetup || Modes.daily()).map : selectedMap;
     document.querySelectorAll('.map-btn').forEach(button => {
         button.disabled = storyMode || daily;
         button.classList.toggle('selected', button.dataset.map === activeMap);
     });
     updateMapDescription(activeMap);
-    const status = document.getElementById('story-mode-status');
-    if (status) {
-        if (storyMode) {
-            const nextName = storyCurrentOpponent ? formatClassName(storyCurrentOpponent) : 'All cleared';
-            const selectedName = storySelectedOpponent ? formatClassName(storySelectedOpponent) : 'None';
-            const selectedLabel = storyUnlockedClasses.has(storySelectedOpponent) ? 'Rematch boss' : 'Available boss';
-            const rule = storySelectedOpponent ? getStoryBossRule(storySelectedOpponent) : null;
-            const ruleText = rule ? ` Map: <strong>${rule.map}</strong>. Modifier: <strong>${rule.modifier}</strong>.` : '';
-            status.style.display = 'block';
-            status.innerHTML = `<strong>Story Mode:</strong> Defeat bosses to unlock them. Next unlock: <strong>${nextName}</strong>. ${selectedLabel}: <strong>${selectedName}</strong>.${ruleText} Choose a difficulty and an available boss. ${storyProgressText()}.`;
-        } else {
-            status.style.display = 'none';
-            status.textContent = '';
-        }
-    }
+    Story.render();
 
     document.querySelectorAll('#p1-select .char-btn').forEach(btn => {
         const className = btn.getAttribute('data-char');
         const locked = storyMode && !storyUnlockedClasses.has(className);
         btn.classList.toggle('locked', locked);
-        btn.disabled = daily;
+        btn.disabled = daily || locked;
         btn.setAttribute('title', locked ? 'Locked in Story Mode. Defeat this class to unlock it.' : '');
     });
 
@@ -426,27 +392,17 @@ function updateStorySelectionUI() {
     renderUnlockablesPanel();
 
     const fixedOpponent = ['bossrush', 'survival', 'daily'].includes(selectedMode);
-    document.querySelector('#p2-select .character-grid').hidden = fixedOpponent;
-    document.querySelector('#p2-select h2').textContent = fixedOpponent ? 'Opponent' : 'Player 2';
+    document.querySelector('#p2-select .character-grid').hidden = fixedOpponent || storyMode;
+    document.querySelector('#p2-select h2').textContent = trainingMode ? 'Training Dummy' : storyMode ? 'Boss' : fixedOpponent ? 'Opponent' : 'Player 2';
     document.querySelectorAll('#p2-select .char-btn').forEach(btn => {
-        const className = btn.getAttribute('data-char');
-        const bossStatus = getStoryBossSelectionStatus(className);
-        btn.classList.toggle('locked', storyMode && bossStatus === 'locked');
-        btn.disabled = daily || ['bossrush', 'survival'].includes(selectedMode);
-        btn.classList.toggle('story-next', storyMode && bossStatus === 'next');
-        btn.classList.toggle('story-rematch', storyMode && bossStatus === 'rematch');
-        btn.classList.toggle('selected', className === p2Selected);
-        btn.setAttribute('title', storyMode
-            ? (bossStatus === 'next'
-                ? 'Next Story boss.'
-                : (bossStatus === 'rematch' ? 'Defeated boss. Click to rematch.' : 'Locked Story boss. Defeat earlier bosses to unlock it.'))
-            : '');
+        btn.disabled = fixedOpponent;
+        btn.classList.toggle('selected', btn.getAttribute('data-char') === p2Selected);
     });
 
     const npcToggle = document.getElementById('p2-npc-mode');
     const npcLevelSelect = document.getElementById('npc-level-select');
     const randomBtn = document.getElementById('random-btn');
-    if (randomBtn) randomBtn.disabled = storyMode || daily;
+    if (randomBtn) randomBtn.hidden = storyMode || daily;
     if (storyMode) {
         if (npcToggle) {
             npcToggle.checked = true;
@@ -588,6 +544,8 @@ function launchRound() {
     const p2Class = charMap[roundClasses.p2];
     const storyRule = matchState.storyMode ? getStoryBossRule(roundClasses.p2) : null;
     const modeRule = Modes.configureRound(matchState);
+    // Runs raise the CPU's level as they go; labels show the level this round is really fought at.
+    matchState.roundLevel = modeRule.npcLevel || matchState.npcLevel;
     const roundMap = modeRule.map || (storyRule ? storyRule.map : selectedMap);
     matchState.modifier = modeRule.modifier || (storyRule ? storyRule.modifier : resolveRoundModifier(matchState.modifierMode, matchState.modifier));
     document.getElementById('game-over').style.display = 'none';
@@ -600,7 +558,7 @@ function launchRound() {
         matchState,
         roundNumber: matchState.round,
         modifier: matchState.modifier,
-        npcLevel: modeRule.npcLevel || matchState.npcLevel,
+        npcLevel: matchState.roundLevel,
         npcStatBonuses: Modes.solo(matchState.mode) || document.getElementById('npc-bonuses').checked,
         gameSpeed: matchState.gameSpeed,
         stocksPerRound: matchState.stocksPerRound,
@@ -678,8 +636,7 @@ function updateRoundClassLabels(roundClasses) {
     const p2Name = document.querySelector('#p2-hud .name');
     const shopP1Name = document.querySelector('#shop-p1 h2');
     const shopP2Name = document.querySelector('#shop-p2 h2');
-    const npcInfo = getNPCLevelInfo(matchState?.npcLevel || selectedNPCLevel);
-    const p2Label = matchState?.trainingMode ? 'Dummy' : matchState?.storyMode ? 'Story Boss' : (p2IsNPC ? `NPC (${npcInfo.name})` : 'Player 2');
+    const p2Label = matchState?.trainingMode ? 'Dummy' : getOpponentLabel();
 
     const p1Text = `Player 1 - ${formatClassName(roundClasses.p1)}`;
     const p2Text = `${p2Label} - ${formatClassName(roundClasses.p2)}`;
@@ -687,6 +644,11 @@ function updateRoundClassLabels(roundClasses) {
     if (p2Name) p2Name.textContent = p2Text;
     if (shopP1Name) shopP1Name.textContent = p1Text;
     if (shopP2Name) shopP2Name.textContent = p2Text;
+}
+
+function getOpponentLabel() {
+    if (matchState?.storyMode) return 'Story Boss';
+    return p2IsNPC ? `NPC (${getNPCLevelInfo(matchState?.roundLevel || selectedNPCLevel).name})` : 'Player 2';
 }
 
 function getTalentById(talentId) {
@@ -845,6 +807,10 @@ function handleRoundEnd(winnerTag, roundData = {}) {
     };
     matchState.recentReward = null;
     const storyOpponent = matchState.storyMode ? matchState.storyOpponent : null;
+    if (storyOpponent) {
+        matchState.storyResult = Story.finish(storyOpponent, winnerTag, roundData, currentGame.player1, matchState.roundLevel);
+        matchState.newAchievements.push(...Progression.check());
+    }
     const unlockedNewStoryBoss = matchState.storyMode
         && winnerTag === 'p1'
         && storyOpponent
@@ -856,26 +822,19 @@ function handleRoundEnd(winnerTag, roundData = {}) {
         matchState.recentReward = awardStoryReward(storyOpponent);
         selectStoryOpponent();
         matchState.storyOpponent = storySelectedOpponent;
-        matchState.lastStoryResult = 'progress';
     } else if (matchState.storyMode && winnerTag === 'p1' && storyOpponent) {
         selectStoryOpponent(storyCurrentOpponent || storyOpponent);
         matchState.storyOpponent = storySelectedOpponent;
-        matchState.lastStoryResult = 'rematch';
     } else if (matchState.storyMode && winnerTag === 'p2' && storyOpponent) {
         storySelectedOpponent = storyOpponent;
         p2Selected = storyOpponent;
         matchState.storyOpponent = storySelectedOpponent;
-        matchState.lastStoryResult = 'loss';
     }
 
     matchState.round += 1;
     if (Modes.finishRound(matchState, winnerTag, roundData)) return;
     if (!draw && matchState.targetWins && matchState.score[winnerTag] >= matchState.targetWins) {
         showFinalWinner(winnerTag);
-        return;
-    }
-    if (unlockedNewStoryBoss && !storyCurrentOpponent) {
-        showFinalWinner('p1');
         return;
     }
     showShop(winnerTag);
@@ -914,9 +873,7 @@ function formatStatNumber(value) {
 function getPlayerRoundLabel(playerTag, summary = matchState?.lastRoundSummary) {
     const className = summary?.classes?.[playerTag] || matchState?.currentClasses?.[playerTag] || '';
     if (playerTag === 'p1') return `Player 1 - ${formatClassName(className)}`;
-    const npcInfo = getNPCLevelInfo(matchState?.npcLevel || selectedNPCLevel);
-    const prefix = matchState?.storyMode ? 'Story Boss' : (p2IsNPC ? `NPC (${npcInfo.name})` : 'Player 2');
-    return `${prefix} - ${formatClassName(className)}`;
+    return `${getOpponentLabel()} - ${formatClassName(className)}`;
 }
 
 function renderRoundRecap() {
@@ -924,6 +881,7 @@ function renderRoundRecap() {
     const reward = document.getElementById('reward-recap');
     const summary = matchState?.lastRoundSummary;
     if (!recap || !summary) return;
+    for (const id of ['story-result', 'story-map-btn']) document.getElementById(id).hidden = !matchState.storyMode;
 
     const p1 = summary.stats.p1 || {};
     const p2 = summary.stats.p2 || {};
@@ -950,7 +908,7 @@ function renderRoundRecap() {
         <div class="recap-head">
             <div>
                 <strong>${winnerLabel}</strong>
-                <span>Round ${summary.roundNumber}${stockText} | ${duration} | ${finishLabel} | ${summary.mapName} | ${summary.modifier}</span>
+                <span>${matchState.storyMode ? Story.place(summary.classes.p2) : `Round ${summary.roundNumber}`}${stockText} | ${duration} | ${finishLabel} | ${summary.mapName} | ${summary.modifier}</span>
             </div>
         </div>
         <div class="recap-vs">
@@ -979,10 +937,13 @@ function renderRoundRecap() {
 }
 
 function showShop(winnerTag) {
+    if (matchState.storyMode) {
+        Story.showResult(matchState, storySelectedOpponent);
+        return;
+    }
     if (!matchState.powerUpgrades) {
         const winner = winnerTag === 'draw' ? 'Draw' : winnerTag === 'p1' ? 'Player 1 wins' : p2IsNPC ? 'NPC wins' : 'Player 2 wins';
-        const storyText = matchState.storyMode && storySelectedOpponent ? ` · Next boss: ${formatClassName(storySelectedOpponent)}` : '';
-        Modes.showRound(`${winner} · Score ${matchState.score.p1}–${matchState.score.p2}${storyText}`);
+        Modes.showRound(`${winner} · Score ${matchState.score.p1}–${matchState.score.p2}`);
         return;
     }
     document.getElementById('round-panel-title').textContent = 'Round Shop';
@@ -998,26 +959,6 @@ function showShop(winnerTag) {
         document.getElementById('shop-screen').style.display = 'block';
         return;
     }
-    if (matchState.storyMode) {
-        const won = winnerTag === 'p1';
-        const nextRule = storyCurrentOpponent ? getStoryBossRule(storyCurrentOpponent) : null;
-        const nextText = storyCurrentOpponent
-            ? `Next boss: ${formatClassName(storyCurrentOpponent)} on ${nextRule.map} with ${nextRule.modifier}.`
-            : 'All classes unlocked.';
-        const defeatedName = formatClassName(matchState.currentClasses.p2);
-        document.getElementById('shop-status').textContent = won
-            ? (matchState.lastStoryResult === 'progress'
-                ? `Unlocked ${defeatedName}. ${nextText} ${storyProgressText()} Spend your points, then continue.`
-                : `Won rematch against ${defeatedName}. ${nextText} ${storyProgressText()} Spend your points, then continue.`)
-            : `Defeated by ${defeatedName}. Retry the same boss after spending your points.`;
-        autoSpendNPCUpgrades();
-        updateShopUI();
-        document.getElementById('shop-screen').style.display = 'block';
-        updateStorySelectionUI();
-        renderRoundRecap();
-        return;
-    }
-
     const nextClassText = matchState.randomClassMode ? ' Next round will reroll both classes.' : '';
     const npcInfo = getNPCLevelInfo(matchState?.npcLevel || selectedNPCLevel);
     const winnerLabel = winnerTag === 'p1' ? 'Player 1' : (p2IsNPC ? `NPC (${npcInfo.name})` : 'Player 2');
@@ -1054,6 +995,10 @@ function continueAfterShop() {
     Modes.applyReward(matchState);
 
     document.getElementById('shop-screen').style.display = 'none';
+    if (matchState.storyResult?.finale) {
+        showFinalWinner('p1');
+        return;
+    }
     if (matchState?.storyMode) {
         if (!canSelectStoryBoss(storySelectedOpponent)) selectStoryOpponent(matchState.storyOpponent || p2Selected);
         p2Selected = storySelectedOpponent;
@@ -1065,24 +1010,26 @@ function continueAfterShop() {
 }
 
 function showFinalWinner(winnerTag) {
-    const winnerText = storyMode && winnerTag === 'p1'
-        ? 'Story Complete! Every class is unlocked.'
+    const winnerText = matchState.storyMode
+        ? 'Every Contract Signed'
         : `${winnerTag === 'p1' ? 'Player 1' : p2IsNPC ? 'NPC' : 'Player 2'} Wins the Match! (${matchState.score.p1} – ${matchState.score.p2})`;
     document.getElementById('winner-text').innerText = winnerText;
     const stats = matchState.lastRoundSummary?.stats;
     document.getElementById('final-match-summary').textContent = stats ? `Best combos: ${stats.p1?.bestCombo || 0} – ${stats.p2?.bestCombo || 0} · Damage: ${Math.round(stats.p1?.damageDealt || 0)} – ${Math.round(stats.p2?.damageDealt || 0)}` : '';
     if (matchState.newAchievements?.length) document.getElementById('final-match-summary').textContent += ` · Unlocked: ${matchState.newAchievements.join(', ')}`;
+    if (matchState.storyMode) Story.showEnding();
     document.getElementById('final-run-progress').hidden = true;
     const run = Modes.isRun(matchState.mode);
     const same = document.getElementById('rematch-same');
     const random = document.getElementById('rematch-random');
-    same.textContent = matchState.mode === 'online' ? 'Return to Room' : matchState.mode === 'daily' ? 'Retry Challenge' : run ? 'New Run' : 'Play Again (Same Classes)';
+    same.textContent = matchState.mode === 'online' ? 'Return to Room' : matchState.storyMode ? 'Back to the Campaign' : matchState.mode === 'daily' ? 'Retry Challenge' : run ? 'New Run' : 'Play Again (Same Classes)';
     random.hidden = run || matchState.storyMode || matchState.mode === 'online' || matchState.mode === 'tag';
     document.getElementById('game-over').style.display = 'block';
 }
 
 function restartMatch(randomClasses = false) {
     if (matchState?.mode === 'online') { Online.returnToRoom(); return; }
+    if (matchState?.storyMode) { openStoryMap(); return; }
     document.getElementById('game-over').style.display = 'none';
     document.getElementById('shop-screen').style.display = 'none';
 
@@ -1117,6 +1064,12 @@ function returnToMenu() {
     Sound.playMusic('menu');
 }
 
+// Between story fights: back to the campaign map with the same fighter and the next boss picked.
+function openStoryMap() {
+    returnToMenu();
+    openSelection('story');
+}
+
 function openSelection(mode) {
     selectedMode = mode;
     storyMode = mode === 'story';
@@ -1134,9 +1087,10 @@ function openSelection(mode) {
         npcLevel.value = storyDifficulty;
         randomClassMode = false;
         animeToggle.checked = true;
-        selectStoryOpponent();
+        selectStoryOpponent(storySelectedOpponent);
         selectCharacterForPlayer('p1', storyUnlockedClasses.has(p1Selected) ? p1Selected : 'Broker');
-        if (storySelectedOpponent) selectCharacterForPlayer('p2', storySelectedOpponent);
+        selectCharacterForPlayer('p2', storySelectedOpponent);
+        Story.view = Story.chapterOf(storySelectedOpponent).index;
     } else {
         if (npcToggle.disabled) {
             npcToggle.checked = false;
@@ -1256,6 +1210,7 @@ document.addEventListener('DOMContentLoaded', () => {
     Progression.load();
     Progression.init();
     Modes.init();
+    Story.init();
     Highlights.init();
     Online.init();
     Menus.setGame(null);
@@ -1377,11 +1332,6 @@ document.addEventListener('DOMContentLoaded', () => {
             const selectedButton = e.currentTarget;
             const chosen = selectedButton.getAttribute('data-char');
             if (selectedMode === 'daily') return;
-            if (storyMode) {
-                selectStoryBossForFight(chosen);
-                checkStart();
-                return;
-            }
             document.querySelectorAll('#p2-select .char-btn').forEach(b => b.classList.remove('selected'));
             selectedButton.classList.add('selected');
             p2Selected = chosen;

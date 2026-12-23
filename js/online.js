@@ -1,5 +1,5 @@
 // Private WebRTC rooms. The host simulates the fight and streams the arena;
-// the guest supplies controller input. No game data is sent to a signaling service.
+// the guest supplies controller input. The room server only exchanges connection details.
 const Online = {
     peer: null,
     channel: null,
@@ -16,21 +16,24 @@ const Online = {
     init() {
         const byId = id => document.getElementById(id);
         byId('online-host').addEventListener('click', () => this.createRoom());
-        byId('online-join').addEventListener('click', () => this.joinRoom());
-        byId('online-accept').addEventListener('click', () => this.acceptAnswer());
+        byId('online-join-form').addEventListener('submit', event => { event.preventDefault(); this.joinRoom(); });
         byId('online-start').addEventListener('click', () => this.startMatch());
         byId('online-back').addEventListener('click', returnToMenu);
         byId('online-copy').addEventListener('click', async () => {
             const field = byId('online-code-out');
             field.select();
-            try { await navigator.clipboard.writeText(field.value); this.status('Connection code copied.'); }
-            catch { this.status('Select and copy the connection code.'); }
+            try { await navigator.clipboard.writeText(field.value); this.status('Room code copied.'); }
+            catch { this.status('Select and copy the room code.'); }
         });
         byId('online-fighter').addEventListener('change', () => {
             this.refreshRoom();
             if (this.role) this.send({ kind: 'fighter', key: byId('online-fighter').value });
         });
-        byId('online-code-in').addEventListener('input', () => this.refreshRoom());
+        byId('online-code-in').addEventListener('input', event => {
+            event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+            this.refreshRoom();
+        });
+        window.addEventListener('pagehide', () => this.leaveRoom());
     },
     status(text) { document.getElementById('online-status').textContent = text; },
     open() {
@@ -43,19 +46,31 @@ const Online = {
         map.replaceChildren();
         for (const arena of MapLayouts) map.add(new Option(arena.name, arena.name));
         this.refreshRoom();
-        this.status(typeof RTCPeerConnection === 'function' ? 'Create a room or paste an invitation to join.' : 'This browser does not support WebRTC.');
+        this.showLobby(false);
+        this.status(typeof RTCPeerConnection === 'function' ? 'Create a room or enter your friend’s six-character code.' : 'This browser does not support WebRTC.');
+    },
+    showLobby(show) {
+        document.getElementById('online-title').textContent = show ? 'Private Room Lobby' : 'Online Private Room';
+        document.getElementById('online-entry').hidden = show;
+        document.getElementById('online-controls').hidden = !show;
+        document.getElementById('online-back').textContent = show ? 'Leave Room' : 'Main Menu';
     },
     refreshRoom() {
         const byId = id => document.getElementById(id);
         const connected = this.channel?.readyState === 'open';
-        const hasCode = !!byId('online-code-in').value.trim();
+        const hasCode = /^[A-Z0-9]{6}$/.test(byId('online-code-in').value.trim());
         const supported = typeof RTCPeerConnection === 'function';
         byId('online-host').disabled = this.busy || connected || !supported;
         byId('online-join').disabled = this.busy || connected || !hasCode || !supported;
-        byId('online-accept').disabled = this.busy || connected || !hasCode || this.role !== 'host' || this.peer?.signalingState !== 'have-local-offer';
         byId('online-copy').disabled = !byId('online-code-out').value;
         byId('online-start').disabled = !connected || this.role !== 'host' || !this.guestFighter;
         byId('online-rules').hidden = this.role !== 'host';
+        byId('online-start').hidden = this.role !== 'host';
+        byId('online-player-count').textContent = this.joined ? '2 / 2' : '1 / 2';
+        byId('online-host-name').textContent = this.role === 'host' ? 'Host (You)' : 'Host';
+        byId('online-guest-name').textContent = this.role === 'guest' ? 'Guest (You)' : 'Guest';
+        byId('online-host-state').textContent = this.role === 'host' || connected ? 'In room' : 'Connecting';
+        byId('online-guest-state').textContent = connected ? 'Connected' : this.joined ? 'Joined · Connecting' : 'Waiting for a player';
         const key = byId('online-fighter').value;
         if (Roster.has(key)) byId('online-fighter-portrait').src = Roster.spritePath(key);
         const remote = this.role === 'host' ? this.guestFighter : this.hostFighter;
@@ -85,7 +100,7 @@ const Online = {
             if (peer !== this.peer) return;
             const video = document.getElementById('online-video');
             video.srcObject = event.streams[0] || new MediaStream([event.track]);
-            video.hidden = false;
+            video.hidden = !this.playing;
             video.play().catch(() => {});
         };
         peer.ondatachannel = event => { if (peer === this.peer) this.bindChannel(event.channel); };
@@ -136,6 +151,7 @@ const Online = {
                 this.playing = !!message.playing;
                 Input.preventGameKeys = this.playing;
                 document.getElementById('online-controls').hidden = this.playing;
+                document.getElementById('online-video').hidden = !this.playing;
                 if (!this.playing) {
                     Input.releaseAll();
                     Sound.playMusic('menu');
@@ -161,17 +177,83 @@ const Online = {
             peer.addEventListener('icegatheringstatechange', changed);
         });
     },
-    encode(description) { return btoa(JSON.stringify(description)); },
-    decode(code, type) {
-        if (code.length > 200000) throw new Error('Connection code is too long.');
-        const description = JSON.parse(atob(code.trim()));
-        if (description.type !== type || typeof description.sdp !== 'string') throw new Error('Wrong connection code.');
-        return description;
+    async request(path, { method = 'GET', session = null, data, keepalive = false } = {}) {
+        const headers = {};
+        if (session) headers.Authorization = 'Bearer ' + session.token;
+        if (data) headers['Content-Type'] = 'application/json';
+        const response = await fetch('/api/rooms' + path, {
+            method, headers, body: data ? JSON.stringify(data) : undefined, keepalive,
+            signal: keepalive ? undefined : AbortSignal.timeout(15000)
+        });
+        const result = await response.json().catch(() => null);
+        if (!result) throw new Error('Online rooms require the Mana Brawl web server.');
+        if (!response.ok) throw new Error(result.error || 'Room request failed.');
+        return result;
+    },
+    leaveRoom() {
+        const session = this.session;
+        this.session = null;
+        clearTimeout(this.pollTimer);
+        if (session) this.request('/' + session.code + '/leave', { method: 'POST', session, keepalive: true }).catch(() => {});
+    },
+    enterLobby(session, peer) {
+        if (peer !== this.peer) {
+            this.request('/' + session.code + '/leave', { method: 'POST', session }).catch(() => {});
+            return false;
+        }
+        this.session = session;
+        this.joined = this.role === 'guest';
+        document.getElementById('online-code-out').value = session.code;
+        this.showLobby(true);
+        this.status(this.joined ? 'Joined! Connecting to host…' : 'Share this code with a friend.');
+        this.refreshRoom();
+        this.pollRoom(session, peer);
+        return true;
+    },
+    async pollRoom(session, peer) {
+        if (session !== this.session || peer !== this.peer) return;
+        try {
+            const state = await this.request('/' + session.code, { session });
+            if (session !== this.session || peer !== this.peer) return;
+            if (state.closed) {
+                const game = this.game;
+                if (game?.running) game.setPaused(true);
+                this.close();
+                this.showLobby(false);
+                this.status('Room closed. Create or join a new room.');
+                this.refreshRoom();
+                return;
+            }
+            if (state.joined && !this.joined) {
+                this.joined = true;
+                this.status('Your friend joined! Connecting…');
+                this.refreshRoom();
+            }
+            if (this.role === 'host' && state.answer && peer.signalingState === 'have-local-offer') {
+                await peer.setRemoteDescription(state.answer);
+            } else if (this.role === 'guest' && state.offer && !session.answerSent) {
+                if (!peer.remoteDescription) await peer.setRemoteDescription(state.offer);
+                if (!peer.localDescription) {
+                    await peer.setLocalDescription(await peer.createAnswer());
+                    await this.gather(peer);
+                }
+                if (session !== this.session || peer !== this.peer) return;
+                await this.request('/' + session.code + '/answer', { method: 'POST', session, data: peer.localDescription });
+                session.answerSent = true;
+            }
+        } catch (error) {
+            if (session === this.session) this.status('Room connection issue: ' + error.message);
+        } finally {
+            if (session === this.session && peer === this.peer) this.pollTimer = setTimeout(() => this.pollRoom(session, peer), 800);
+        }
     },
     async createRoom() {
         if (this.busy) return;
+        let peer;
         try {
-            const peer = await this.prepare('host');
+            peer = await this.prepare('host');
+            const session = await this.request('', { method: 'POST' });
+            if (!this.enterLobby(session, peer)) return;
             this.canvas = document.createElement('canvas');
             this.canvas.width = 1280;
             this.canvas.height = 800;
@@ -179,40 +261,22 @@ const Online = {
             for (const track of this.stream.getTracks()) peer.addTrack(track, this.stream);
             this.bindChannel(peer.createDataChannel('mana-brawl'));
             await peer.setLocalDescription(await peer.createOffer());
-            this.status('Gathering connection details…');
             await this.gather(peer);
             if (peer !== this.peer) return;
-            document.getElementById('online-code-out').value = this.encode(peer.localDescription);
-            this.status('Send this invitation to your friend. Paste their answer and choose Accept Answer.');
-        } catch (error) { this.status(error.message); }
-        finally { this.busy = false; this.refreshRoom(); }
+            await this.request('/' + session.code + '/offer', { method: 'POST', session, data: peer.localDescription });
+        } catch (error) { if (this.peer === peer) { this.close(); this.status(error.message); } }
+        finally { if (this.peer === peer) { this.busy = false; this.refreshRoom(); } }
     },
     async joinRoom() {
         if (this.busy) return;
+        let peer;
         try {
-            const code = document.getElementById('online-code-in').value;
-            const description = this.decode(code, 'offer');
-            const peer = await this.prepare('guest');
-            await peer.setRemoteDescription(description);
-            await peer.setLocalDescription(await peer.createAnswer());
-            this.status('Gathering connection details…');
-            await this.gather(peer);
-            if (peer !== this.peer) return;
-            document.getElementById('online-code-out').value = this.encode(peer.localDescription);
-            this.status('Send this answer back to the host.');
-        } catch (error) { this.status(error.message); }
-        finally { this.busy = false; this.refreshRoom(); }
-    },
-    async acceptAnswer() {
-        if (this.busy) return;
-        try {
-            if (!this.peer || this.role !== 'host') throw new Error('Create a room first.');
-            this.busy = true;
-            this.refreshRoom();
-            await this.peer.setRemoteDescription(this.decode(document.getElementById('online-code-in').value, 'answer'));
-            this.status('Connecting…');
-        } catch (error) { this.status(error.message); }
-        finally { this.busy = false; this.refreshRoom(); }
+            const code = document.getElementById('online-code-in').value.trim().toUpperCase();
+            peer = await this.prepare('guest');
+            const session = await this.request('/' + code + '/join', { method: 'POST' });
+            this.enterLobby(session, peer);
+        } catch (error) { if (this.peer === peer) { this.close(); this.status(error.message); } }
+        finally { if (this.peer === peer) { this.busy = false; this.refreshRoom(); } }
     },
     startGuestInput() {
         clearInterval(this.inputTimer);
@@ -302,6 +366,8 @@ const Online = {
         this.send({ kind: 'status', text: 'Host is selecting the next fight.', playing: false });
     },
     close() {
+        this.leaveRoom();
+        this.joined = false;
         clearInterval(this.frameTimer);
         clearInterval(this.inputTimer);
         if (this.channel) { this.channel.onclose = null; this.channel.onmessage = null; this.channel.onopen = null; }
@@ -317,7 +383,8 @@ const Online = {
         const video = document.getElementById('online-video');
         video.srcObject = null;
         video.hidden = true;
-        document.getElementById('online-controls').hidden = false;
+        this.showLobby(false);
         document.getElementById('online-start').disabled = true;
+        this.refreshRoom();
     }
 };

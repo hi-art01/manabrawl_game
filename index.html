@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Mana Brawl</title>
-    <link rel="stylesheet" href="style.css?v=83d806358f7a">
+    <link rel="stylesheet" href="style.css?v=736771d507d2">
 </head>
 
 <body>
@@ -45,22 +45,30 @@
         <div id="achievement-rewards" class="unlockables-list"></div>
     </section>
     <section id="online-screen" class="mode-screen" hidden>
-        <h1>Online Private Room</h1>
-        <p>Play with a friend by exchanging connection codes.</p>
-        <div id="online-controls">
+        <h1 id="online-title">Online Private Room</h1>
+        <div id="online-entry" class="online-entry">
+            <button id="online-host" class="menu-button">Create Room</button>
+            <form id="online-join-form" class="online-actions">
+                <label>Friend's room code <input id="online-code-in" type="text" placeholder="ABC234" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+                <button id="online-join" class="menu-button" type="submit">Join Room</button>
+            </form>
+        </div>
+        <div id="online-controls" hidden>
+            <div class="online-room-code">
+                <label for="online-code-out">Room code</label>
+                <input id="online-code-out" readonly aria-label="Room code">
+                <button id="online-copy" class="menu-button">Copy Code</button>
+            </div>
+            <div class="online-lobby-heading"><h2>Players</h2><span id="online-player-count">1 / 2</span></div>
+            <div class="online-player-slots">
+                <div class="online-player-slot"><strong id="online-host-name">Host</strong><span id="online-host-state"></span></div>
+                <div class="online-player-slot"><strong id="online-guest-name">Guest</strong><span id="online-guest-state">Waiting for a player</span></div>
+            </div>
             <div class="online-fighter-row">
                 <img id="online-fighter-portrait" alt="">
                 <label>My fighter <select id="online-fighter"></select></label>
                 <div id="online-opponent" hidden></div>
             </div>
-            <div class="online-actions">
-                <button id="online-host" class="menu-button">Create Room</button>
-                <button id="online-join" class="menu-button">Join Room</button>
-            </div>
-            <label>Room / answer code <textarea id="online-code-in" rows="4" placeholder="Paste your friend's code"></textarea></label>
-            <button id="online-accept" class="menu-button">Accept Answer</button>
-            <label>Your connection code <textarea id="online-code-out" rows="4" readonly></textarea></label>
-            <button id="online-copy" class="menu-button">Copy Code</button>
             <div id="online-rules" class="online-actions" hidden>
                 <label>Arena <select id="online-map"></select></label>
                 <label>Timer <select id="online-time"><option value="90">90 seconds</option><option value="60">60 seconds</option><option value="120">120 seconds</option><option value="0">Unlimited</option></select></label>
@@ -74,7 +82,7 @@
 
     <div id="selection-screen" style="display: none;">
         <h1>Select Your Fighter</h1>
-        <div id="story-mode-status" class="story-mode-status" style="display: none;"></div>
+        <div id="story-campaign" class="story-campaign" hidden></div>
         <div id="mode-setup" class="mode-setup" hidden></div>
         <div class="selection-container">
             <div class="player-select" id="p1-select">
@@ -84,6 +92,7 @@
             </div>
             <div class="player-select" id="p2-select">
                 <h2>Player 2</h2>
+                <div id="story-boss" class="contract" hidden></div>
                 <div class="character-grid"></div>
                 <div class="npc-toggle">
                     <div class="npc-toggle-row">
@@ -249,6 +258,7 @@
         <div id="shop-screen" style="display: none;">
             <h1 id="round-panel-title">Round Results</h1>
             <p id="shop-status">Spend your points, then continue.</p>
+            <div id="story-result" class="contract" hidden></div>
             <div id="round-recap" class="round-recap"></div>
             <div id="reward-recap" class="reward-recap"></div>
             <div id="run-progress" class="run-progress" hidden></div>
@@ -278,6 +288,7 @@
                 </div>
             </div>
             <button id="shop-continue">Start Next Round</button>
+            <button id="story-map-btn" class="menu-button" hidden>Change Fighter</button>
             <button id="round-replay" class="menu-button">Watch Replay</button>
             <button id="shop-quit" class="menu-button">Main Menu</button>
         </div>
@@ -323,9 +334,9 @@
     <script src="js/core.js?v=94d805f54140"></script>
     <script src="js/input.js?v=c537f1cd3e78"></script>
     <script src="js/roster.js?v=59486b4c4e64"></script>
-    <script src="js/audio.js?v=c64cf2c3dd5b"></script>
+    <script src="js/audio.js?v=c73479e576dc"></script>
     <script src="js/fx.js?v=c08e886f540f"></script>
-    <script src="js/fx_stage.js?v=3cdef2b37a89"></script>
+    <script src="js/fx_stage.js?v=2c998721a430"></script>
     <script src="js/projectile_fx.js?v=3813aa19aa61"></script>
     <script src="js/map_fx.js?v=cb46ca2baf9b"></script>
     <script src="js/projectile.js?v=e184d811c476"></script>
@@ -350,21 +361,22 @@
     <script src="js/potion.js?v=6fae43791a28"></script>
     <script src="js/maps.js?v=2a7b2393b1e8"></script>
     <script src="js/match_data.js?v=b7069f857feb"></script>
-    <script src="js/game.js?v=13e1f3dd407b"></script>
+    <script src="js/game.js?v=07421f4a208d"></script>
     <script src="js/game_feedback.js?v=75a89f03d094"></script>
     <script src="js/game_rules.js?v=15eb75911e7b"></script>
     <script src="js/game_map.js?v=376ac1f222a4"></script>
     <script src="js/game_ai.js?v=a73e9db29748"></script>
-    <script src="js/game_render.js?v=5370b007f122"></script>
+    <script src="js/game_render.js?v=901f9d1b9963"></script>
     <script src="js/game_training.js?v=d4de96b19131"></script>
     <script src="js/game_features.js?v=03970088e52b"></script>
-    <script src="js/game_stage.js?v=27b0a796d75f"></script>
+    <script src="js/game_stage.js?v=3bde76d57e43"></script>
     <script src="js/game_modes.js?v=905ac3b598ac"></script>
-    <script src="js/progression.js?v=ae198cd7acf6"></script>
-    <script src="js/modes.js?v=17476ab29b9c"></script>
-    <script src="js/online.js?v=86f96c1e5d46"></script>
+    <script src="js/progression.js?v=337209312dff"></script>
+    <script src="js/story.js?v=a38674c3e07d"></script>
+    <script src="js/modes.js?v=6b20d728ab62"></script>
+    <script src="js/online.js?v=b7ca8aa528a7"></script>
     <script src="js/menus.js?v=06ddb81b889b"></script>
-    <script src="js/main.js?v=6bc3925fdb57"></script>
+    <script src="js/main.js?v=54d13ed4f367"></script>
 </body>
 
 </html>

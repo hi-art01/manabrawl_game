@@ -18,13 +18,16 @@ Game.install(class GameStage {
                 fighters: [player, ...reserves]
             };
         };
+        // A boss with something to say holds the splash long enough to read it.
+        const duration = intro.line ? 3.4 : 1.9;
         this.fx.versus = {
-            t: 0, duration: 1.9, title: intro.title,
+            t: 0, duration, title: intro.title, line: intro.line,
+            skip: intro.line ? `${this.input?.keyLabel?.('p1', 'jump') || 'Jump'}: skip` : '',
             sub: [this.mapName, this.modifier !== 'None' ? this.modifier : '', intro.note].filter(Boolean).join('  ·  '),
             sides: [side('p1'), side('p2')]
         };
         this.setIntroVisible(true);
-        return 1.5;
+        return duration - 0.4;
     }
 
     setIntroVisible(visible) {
@@ -107,6 +110,8 @@ Game.install(class GameStage {
         if (!winner) return;
         if (!ko.celebrated && ko.t >= 0.95) {
             ko.celebrated = true;
+            // No party when the computer beats you.
+            if (ko.winnerTag === 'p2' && this.p2IsNPC) return;
             this.fx.confetti(150, [FX.teamColor(ko.winnerTag), '#fde047', '#ffffff', '#c084fc', '#4ade80']);
         }
         if (ko.t < 0.6 || FX.reducedMotion || !winner.grounded) return;

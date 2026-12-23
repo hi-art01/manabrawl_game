@@ -547,6 +547,94 @@ test('daily challenges are repeatable, every goal can be judged and streaks coun
     assert.deepEqual(Array.from(result), [true, true, true, true, 3, 0]);
 });
 
+test('the campaign visits every fighter except the Broker once, each with three lines of their own', () => {
+    const run = runtime();
+    const result = run(`
+        (() => {
+            const bosses = Story.roster();
+            const lines = bosses.flatMap(key => Story.lines[key] || []);
+            return [bosses.slice().sort().join() === Roster.keys().filter(key => key !== 'Broker').sort().join(),
+                lines.length === bosses.length * 3, new Set(lines).size === lines.length,
+                Story.place('Priest'), Story.place('Vader'), Story.say('Vader', 'intro'), Story.say('BerserkerZero', 'beaten')];
+        })()
+    `);
+    assert.deepEqual(Array.from(result), [true, true, true, 'Boss 1 of 5', 'Final boss',
+        '“Your ledger ends at my name.”', 'The black knight kneels. The helmet stays on.']);
+});
+
+test('story stars add up over several wins, keep the best result and ignore losses', () => {
+    const run = runtime();
+    const result = run(`
+        (() => {
+            const hurt = { health: 10, maxHealth: 100 };
+            const healthy = { health: 50, maxHealth: 100 };
+            const lost = Story.finish('Priest', 'p2', { duration: 5 }, healthy, 'Rookie');
+            const afterLoss = Story.starCount();
+            const first = Story.finish('Priest', 'p1', { duration: 40 }, hurt, 'Nightmare');
+            const locked = Progression.cosmeticOptions('Priest').some(([id]) => id === 'crimson');
+            const second = Story.finish('Priest', 'p1', { duration: 90 }, healthy, 'Rookie');
+            const { time, level } = Story.record('Priest');
+            Story.adopt(['Broker', 'Priest', 'Devil']);
+            return [lost.outcome, afterLoss, first.outcome, first.gained.join(), locked, second.outcome, second.gained.join(), time, level,
+                Progression.cosmeticOptions('Priest').some(([id]) => id === 'crimson'), Story.signed(), Story.starCount()];
+        })()
+    `);
+    assert.deepEqual(Array.from(result), ['loss', 0, 'signed', 'win,fast', false, 'rematch', 'healthy', 40, 'Nightmare', true, 2, 4]);
+});
+
+test('each story chapter is announced once, the ending replays with the final boss, and both unlock rewards', () => {
+    const run = runtime();
+    const result = run(`
+        (() => {
+            const fight = key => Story.finish(key, 'p1', { duration: 30 }, { health: 1, maxHealth: 1 }, 'Adept');
+            const results = Story.roster().map(fight);
+            const earned = Progression.check();
+            return [results.filter(result => result.chapterDone).map(result => result.key).join(), results.filter(result => result.finale).map(result => result.key).join(),
+                fight('Barbarian').chapterDone, fight('Barbarian').finale, fight('Vader').finale, earned.join(), Progression.cosmeticOptions('Broker').map(([id]) => id).join()];
+        })()
+    `);
+    assert.deepEqual(Array.from(result), ['Barbarian,Gambler,Duelist,Escanor,BerserkerStayNight,Vader', 'Vader', false, false, true,
+        'Open for Business,Perfect Books,Paid in Full', 'default,crimson']);
+});
+
+test('a story boss speaks before the first try but not on a retry', () => {
+    const run = runtime();
+    const result = run(`
+        (() => {
+            const state = { mode: 'story', currentClasses: { p1: 'Broker', p2: 'Devil' } };
+            const first = Modes.intro(state);
+            state.storyResult = { key: 'Devil', outcome: 'loss' };
+            const retry = Modes.intro(state);
+            state.storyResult = { key: 'Priest', outcome: 'signed' };
+            return [first.title, first.round, first.victory, first.line, retry.line, Modes.intro(state).line === first.line];
+        })()
+    `);
+    assert.deepEqual(Array.from(result), ['CHAPTER I: OPENING BELL', 'Boss 2 of 5', 'CONTRACT SIGNED', '“You brought me a contract? I invented those.”', '', true]);
+});
+
+test('K.O. banners name the winner and the computer gets no confetti', () => {
+    const run = runtime();
+    const result = run(`
+        (() => {
+            const finish = (winner, cpu, introInfo) => {
+                delete window.FX;
+                const game = makeGame('Fighter', 'Devil');
+                window.FX = { teamColor: () => '#ffffff', reducedMotion: true };
+                let banner = '';
+                let confetti = false;
+                game.fx = { ko() {}, banner: text => { banner = text; }, confetti: () => { confetti = true; } };
+                game.p2IsNPC = cpu;
+                game.introInfo = introInfo;
+                game.startKOSequence(winner, { p1: winner === 'p2', p2: winner === 'p1' });
+                game.victoryFx({ winnerTag: winner, t: 1 });
+                return banner + (confetti ? ' + confetti' : '');
+            };
+            return [finish('p1', true, { victory: 'CONTRACT SIGNED' }), finish('p1', true), finish('p2', true), finish('p2', false)];
+        })()
+    `);
+    assert.deepEqual(Array.from(result), ['CONTRACT SIGNED + confetti', 'PLAYER 1 WINS + confetti', 'DEVIL WINS', 'PLAYER 2 WINS + confetti']);
+});
+
 test('Necromancer minion death refunds mana independently of constructor names', () => {
 
     const run = runtime();

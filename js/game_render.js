@@ -671,7 +671,7 @@ Game.install(class GameRender {
             meta[key] = text;
             element.textContent = text;
         };
-        setText(roundDisplay, 'round', this.trainingMode ? 'Training' : `Round ${this.roundNumber}`);
+        setText(roundDisplay, 'round', this.trainingMode ? 'Training' : this.introInfo?.round || `Round ${this.roundNumber}`);
         setText(gameSpeedDisplay, 'speed', `Speed: ${this.gameSpeedProfile.name || this.gameSpeed}`);
         setText(modifierDisplay, 'modifier', this.trainingMode ? 'No hazards or pickups' : `Modifier: ${this.modifier}${this.suddenDeathActive ? ' | Sudden Death!' : ''}`);
         setText(modifierDetail, 'detail', this.trainingMode ? 'Press Esc for the move list and options.' : this.objectiveText() || (modifierInfo ? modifierInfo.description : ''));

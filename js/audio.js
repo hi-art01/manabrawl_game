@@ -254,6 +254,15 @@
                 s.noise({ dur: 0.3, gain: 0.12, type: 'highpass', freq: 2000 });
             },
             victory: s => [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => s.tone({ type: 'triangle', freq: f, dur: 0.3, gain: 0.08, delay: i * 0.12 })),
+            defeat: s => [392, 349.23, 293.66, 220].forEach((f, i) => s.tone({ type: 'triangle', freq: f, dur: 0.36, gain: 0.08, delay: i * 0.17 })),
+            stamp: s => {
+                s.tone({ type: 'sine', freq: 170, freqEnd: 50, dur: 0.17, gain: 0.42 });
+                s.noise({ dur: 0.08, gain: 0.26, type: 'lowpass', freq: 2400, freqEnd: 500 });
+            },
+            star: s => {
+                s.tone({ type: 'sine', freq: 1046.5, freqEnd: 1568, dur: 0.16, gain: 0.08 });
+                s.tone({ type: 'triangle', freq: 2093, dur: 0.24, gain: 0.03, delay: 0.05 });
+            },
             ui: s => s.tone({ type: 'triangle', freq: 700, freqEnd: 820, dur: 0.05, gain: 0.05 }),
             back: s => s.tone({ type: 'triangle', freq: 520, freqEnd: 420, dur: 0.06, gain: 0.05 })
         },
@@ -322,9 +331,9 @@
             on('fight', () => this.play('fight'));
             on('paused', () => this.setDucked(true));
             on('resumed', () => this.setDucked(false));
-            on('roundOver', () => {
+            on('roundOver', ({ winnerTag }) => {
                 this.setDucked(false);
-                this.play('victory');
+                this.play(winnerTag === 'p2' && game.p2IsNPC ? 'defeat' : 'victory');
                 this.playMusic('menu');
             });
             on('destroyed', () => {

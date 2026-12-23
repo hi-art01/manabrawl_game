@@ -389,6 +389,7 @@
                 outlined(ctx, intro.title, width / 2, 63, '#fde047', 8);
                 ctx.font = `800 16px ${FONT}`;
                 outlined(ctx, intro.sub, width / 2, 94, '#e2e8f0', 4);
+                if (intro.line) this.drawBossLine(ctx, width, intro);
                 ctx.save();
                 ctx.translate(width / 2, height / 2);
                 ctx.scale(Math.max(0.01, pop), Math.max(0.01, pop));
@@ -401,6 +402,39 @@
                 outlined(ctx, 'VS', -6, 4, '#fff7d6', 18);
                 ctx.restore();
             }
+            ctx.restore();
+        },
+
+        // The boss's opening line, typed out in a strip that points up at whoever is talking.
+        drawBossLine(ctx, width, intro) {
+            const open = FX.reducedMotion ? 1 : easeOutCubic(clamp((intro.t - 0.4) / 0.25, 0, 1));
+            if (open <= 0) return;
+            const color = intro.sides[1].color;
+            const y = 740;
+            const half = 30 * open;
+            ctx.save();
+            const strip = ctx.createLinearGradient(0, 0, width, 0);
+            strip.addColorStop(0, 'rgba(4, 6, 16, 0.6)');
+            strip.addColorStop(0.6, 'rgba(4, 6, 16, 0.92)');
+            strip.addColorStop(1, FX.darken(color, 0.4));
+            ctx.fillStyle = strip;
+            ctx.fillRect(0, y - half, width, half * 2);
+            ctx.fillStyle = color;
+            ctx.fillRect(0, y - half, width, 2);
+            ctx.beginPath();
+            ctx.moveTo(width / 2 + 319, y - half);
+            ctx.lineTo(width / 2 + 335, y - half - 13);
+            ctx.lineTo(width / 2 + 351, y - half);
+            ctx.fill();
+            ctx.textBaseline = 'middle';
+            ctx.textAlign = 'right';
+            ctx.font = `700 13px ${FONT}`;
+            outlined(ctx, intro.skip, width - 16, 94, '#cbd5e1', 3);
+            ctx.textAlign = 'left';
+            fitFont(ctx, intro.line, 28, width * 0.92, 'italic 700');
+            const left = (width - ctx.measureText(intro.line).width) / 2;
+            const letters = FX.reducedMotion ? intro.line.length : Math.max(0, Math.floor((intro.t - 0.55) * 60));
+            outlined(ctx, intro.line.slice(0, letters), left, y, '#ffffff', 5);
             ctx.restore();
         }
     };

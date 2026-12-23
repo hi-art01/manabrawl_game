@@ -1,7 +1,7 @@
 // Local progression is cosmetic. It never modifies competitive fighter stats.
 const Progression = {
     key: 'manaBrawlProgressionV1',
-    data: { fighters: {}, earned: [], totals: {}, records: {}, daily: {}, cosmetics: {} },
+    data: { fighters: {}, earned: [], totals: {}, records: {}, daily: {}, cosmetics: {}, story: {} },
     achievements: [
         ['first-win', 'First Victory', 'Win a fight', data => (data.totals.wins || 0) >= 1],
         ['ten-wins', 'Arena Regular', 'Win 10 fights', data => (data.totals.wins || 0) >= 10],
@@ -17,6 +17,9 @@ const Progression = {
         ['rogue-clear', 'Relic King', 'Complete a Roguelike run', data => (data.records.roguelike || 0) >= 10],
         ['survival-ten', 'Unbreakable', 'Survive 10 waves', data => (data.records.survival || 0) >= 10],
         ['streak', 'Daily Devotion', 'Clear challenges 3 days in a row', data => Progression.dailyStreak(data) >= 3],
+        ['story-chapter', 'Open for Business', 'Finish the first Story chapter', data => Story.signed(Story.chapters[0].bosses, data) >= Story.chapters[0].bosses.length],
+        ['story-stars', 'Perfect Books', 'Earn all three stars against 10 Story bosses', data => Story.masteredCount(data) >= 10],
+        ['story-clear', 'Paid in Full', 'Sign every fighter in Story Mode', data => Story.signed(undefined, data) >= Story.roster().length],
         ['secret', '???', 'A hidden achievement', data => (data.totals.flawless || 0) >= 1, 'Flawless Victory']
     ],
     load() {
@@ -88,6 +91,8 @@ const Progression = {
         const options = [['default', 'Original', null]];
         if (record.level >= 3) options.push(['gold', 'Golden', '#facc15']);
         if (record.level >= 5) options.push(['arcane', 'Arcane', '#c084fc']);
+        // The Broker is never a boss, so theirs comes from finishing the campaign.
+        if (key === 'Broker' ? this.data.earned.includes('story-clear') : Story.mastered(key)) options.push(['crimson', 'Crimson', '#ef4444']);
         if (this.data.earned.includes('secret')) options.push(['spectral', 'Spectral', '#67e8f9']);
         return options;
     },
@@ -102,8 +107,9 @@ const Progression = {
             combo: [totals.bestCombo, 5], ultimate: [totals.ultimates, 20], dodge: [totals.dodges, 30],
             rogue: [records.roguelike, 5], survival: [records.survival, 5], boss: [records.bossrush, 5],
             'rogue-clear': [records.roguelike, 10], 'survival-ten': [records.survival, 10], streak: [this.dailyStreak(), 3],
-            tournament: [records.tournament, 1], daily:
- [Object.values(daily).filter(record => record.completed).length, 1]
+            'story-chapter': [Story.signed(Story.chapters[0].bosses), Story.chapters[0].bosses.length],
+            'story-stars': [Story.masteredCount(), 10], 'story-clear': [Story.signed(), Story.roster().length],
+            tournament: [records.tournament, 1], daily: [Object.values(daily).filter(record => record.completed).length, 1]
         };
         const value = criteria[id];
         return value ? [Math.min(value[1], value[0] || 0), value[1]] : null;
@@ -120,7 +126,8 @@ const Progression = {
             ['Wins', this.data.totals.wins || 0],
             ['Best combo', this.data.totals.bestCombo || 0],
             ['Survival waves', this.data.records.survival || 0],
-            ['Roguelike stages', this.data.records.roguelike || 0]
+            ['Roguelike stages', this.data.records.roguelike || 0],
+            ['Story stars', `${Story.starCount()}/${Story.roster().length * Story.goals.length}`]
         ];
         for (const [label, value] of records) {
             const stat = document.createElement('div');

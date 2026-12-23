@@ -205,7 +205,7 @@ class Game {
     showCountdownStage(stage) {
         const fx = this.fx;
         if (stage.label === 'round') {
-            const title = this.introInfo?.title || `ROUND ${this.roundNumber}`;
+            const title = this.introInfo?.round?.toUpperCase() || this.introInfo?.title || `ROUND ${this.roundNumber}`;
             const sub = this.modifier === 'None' ? this.mapName : `${this.mapName}  ·  ${this.modifier}`;
             if (fx) fx.banner(title, { size: 84, duration: 0.9, color: '#e0f2fe', color2: '#38bdf8', sub });
             else this.showAnnouncement(`Round ${this.roundNumber}`, '#e0f2fe');
@@ -532,7 +532,9 @@ class Game {
         this.hitStop = 0;
         this.fx.ko(focusX, focusY, focus ? FX.teamColor(focus.tag) : '#fb7185', doubleKO ? 'DOUBLE K.O.' : 'K.O.!');
         const draw = winnerTag === 'draw';
-        this.fx.banner(draw ? 'DRAW' : `${winnerTag === 'p1' ? 'PLAYER 1' : 'PLAYER 2'} WINS`, {
+        const cpuWins = winnerTag === 'p2' && this.p2IsNPC;
+        const winner = cpuWins ? Roster.displayName(this.player2.getClassKey()).toUpperCase() : winnerTag === 'p1' ? 'PLAYER 1' : 'PLAYER 2';
+        this.fx.banner(draw ? 'DRAW' : winnerTag === 'p1' && this.introInfo?.victory || `${winner} WINS`, {
             size: 54, delay: 1.0, duration: 1.15, y: 0.62,
             color: draw ? '#e2e8f0' : (winnerTag === 'p1' ? '#bae6fd' : '#fecaca'),
             color2: draw ? '#a78bfa' : FX.teamColor(winnerTag)

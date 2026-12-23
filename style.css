@@ -448,40 +448,6 @@ canvas {
     background: #444;
 }
 
-.char-btn.story-next {
-    border-color: #facc15;
-}
-
-.char-btn.story-rematch {
-    background: #1e3a5f;
-    border-color: #38bdf8;
-}
-
-.char-btn.story-rematch:hover {
-    background: #24527d;
-}
-
-.char-btn.selected.story-next,
-.char-btn.selected.story-rematch {
-    background: #e67e22;
-    border-color: #fff;
-}
-
-.story-mode-status {
-    max-width: 760px;
-    margin: 0 auto 24px;
-    padding: 14px 16px;
-    background: #111827;
-    border: 1px solid #facc15;
-    border-radius: 8px;
-    color: #f8fafc;
-    line-height: 1.4;
-}
-
-.story-mode-status strong {
-    color: #facc15;
-}
-
 .char-info {
     margin-top: 10px;
     font-size: 0.9em;
@@ -814,7 +780,19 @@ button.mode-card:hover, .mode-card.selected { border-color: #facc15; background:
 #replay-canvas { display: block; width: 100%; height: auto; margin-bottom: 12px; }
 #online-controls { display: grid; gap: 10px; max-width: 640px; margin: 16px auto; text-align: left; }
 #online-controls label { display: grid; gap: 6px; }
-#online-controls textarea { width: 100%; box-sizing: border-box; background: #111827; color: #e2e8f0; padding: 8px; border: 1px solid #64748b; border-radius: 5px; resize: vertical; }
+#online-screen input { min-width: 0; width: 100%; box-sizing: border-box; background: #111827; color: #e2e8f0; padding: 10px; border: 1px solid #64748b; border-radius: 5px; text-transform: uppercase; }
+.online-entry { display: grid; gap: 24px; max-width: 490px; margin: 24px auto; }
+#online-join-form { align-items: end; text-align: left; }
+#online-join-form input { margin-top: 7px; letter-spacing: .18em; }
+.online-room-code { display: grid; justify-items: center; gap: 9px; background: #152336; border: 1px solid #927735; border-radius: 8px; padding: 18px; }
+#online-code-out { max-width: 260px; text-align: center; color: #facc15; font: bold clamp(24px, 5vw, 38px) monospace; letter-spacing: .15em; border: 0; background: transparent; }
+.online-lobby-heading { display: flex; justify-content: space-between; align-items: center; }
+.online-lobby-heading h2 { margin: 10px 0 4px; }
+#online-player-count { color: #bae6fd; }
+.online-player-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.online-player-slot { display: grid; gap: 7px; padding: 14px; background: #172333; border: 1px solid #475569; border-radius: 6px; }
+.online-player-slot strong { color: #facc15; }
+.online-player-slot span { color: #bae6fd; font-size: 14px; }
 #online-video { width: 100%; aspect-ratio: 8 / 5; background: #0f172a; border-radius: 5px; }
 .training-trials { text-align: center; color: #a7f3d0; font-size: 11px; }
 
@@ -1730,3 +1708,99 @@ body.in-match { justify-content: center; padding: 0; min-height: 100dvh; }
 @keyframes winner-in { from { opacity: 0; scale: 1.8; } }
 #shop-screen { scrollbar-color: #64748b transparent; }
 @media (min-width: 760px) { #run-reward-options:has(> :nth-child(4)) { grid-template-columns: repeat(4, 1fr); } }
+
+/* Story Mode: the campaign map and the paper contract for each boss. */
+.story-campaign { margin-bottom: 22px; text-align: left; }
+.story-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px; }
+.story-tab {
+    display: flex; align-items: center; gap: 10px; min-width: 0; padding: 8px 10px; color: #f8fafc; background: #182331;
+    border: 1px solid #4b5d74; border-bottom-width: 3px; border-radius: 7px; font: inherit; text-align: left; cursor: pointer;
+    transition: transform .18s, border-color .18s, background .18s;
+}
+.story-tab b { min-width: 26px; color: var(--chapter); font-size: 20px; text-align: center; }
+.story-tab span { min-width: 0; font-size: 13px; font-weight: 700; line-height: 1.25; }
+.story-tab small { display: block; color: #a5b4c6; font-size: 11px; font-weight: 500; }
+.story-tab:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--chapter); }
+.story-tab[aria-pressed="true"] { border-color: var(--chapter); background: color-mix(in srgb, var(--chapter) 20%, #182331); }
+.story-tab:disabled { opacity: .5; cursor: default; }
+.story-tab:focus-visible { outline: 2px solid #facc15; outline-offset: 2px; }
+.story-node:focus-visible { outline: none; }
+.story-node:focus-visible .story-portrait { outline: 2px solid #facc15; outline-offset: 5px; }
+
+.story-chapter {
+    margin-top: 8px; padding: clamp(12px, 2vw, 20px); border: 1px solid color-mix(in srgb, var(--chapter) 45%, #334155); border-radius: 10px;
+    background: radial-gradient(circle at 10% 0, color-mix(in srgb, var(--chapter) 22%, transparent), transparent 60%), #111b28;
+}
+.story-chapter-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; }
+.story-chapter h2 { margin: 0; color: var(--chapter); font-size: clamp(20px, 3vw, 28px); }
+.story-chapter-head span { color: #a5b4c6; font-size: 13px; }
+.story-chapter p { max-width: 75ch; margin: 6px 0 16px; color: #dbe4ef; line-height: 1.45; }
+.story-path { display: grid; grid-template-columns: repeat(auto-fit, minmax(max(84px, 100% / var(--per-row) - 1px), 1fr)); row-gap: 14px; }
+.story-node {
+    position: relative; display: grid; justify-items: center; align-content: start; gap: 4px; min-width: 0; padding: 0 3px;
+    color: #f8fafc; background: none; border: 0; border-radius: 10px; font: inherit; cursor: pointer;
+}
+.story-node::before { content: ''; position: absolute; top: 40px; left: 0; right: 0; height: 4px; background: #3b4a60; }
+.story-node:first-child::before { left: 50%; }
+.story-node:last-child::before { right: 50%; }
+.story-node.rematch::before { background: var(--chapter); }
+.story-portrait {
+    position: relative; box-sizing: border-box; width: 70px; height: 82px; padding: 5px; background: #22314a;
+    border: 2px solid #5d7190; border-radius: 10px; transition: transform .18s, border-color .18s;
+}
+.story-portrait img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.story-node strong { font-size: 12px; line-height: 1.2; overflow-wrap: anywhere; }
+.story-stars { color: #facc15; font-size: 14px; line-height: 1; letter-spacing: 1px; }
+.story-node:hover:not(:disabled) .story-portrait { transform: translateY(-3px); border-color: var(--chapter); }
+.story-node.rematch .story-portrait { border-color: var(--chapter); background: color-mix(in srgb, var(--chapter) 26%, #1c2a3c); }
+.story-node.next .story-portrait { animation: story-open 1.8s ease-in-out infinite; }
+.story-node[aria-pressed="true"] .story-portrait { border-color: #fff; box-shadow: 0 0 0 3px var(--chapter), 0 0 20px var(--chapter); animation: none; }
+.story-node.locked { color: #93a4ba; cursor: default; }
+.story-node.locked img { filter: brightness(0); opacity: .75; }
+.story-node.locked .story-stars { color: #93a4ba; font-size: 11px; letter-spacing: 0; }
+.story-chapter.fresh .story-node { animation: card-in .32s calc(var(--order) * .035s) ease-out backwards; }
+@keyframes story-open { 50% { border-color: #fff; box-shadow: 0 0 14px color-mix(in srgb, var(--chapter) 70%, transparent); } }
+
+/* The fight button follows you down the page, and signed fighters come first. */
+.story-setup #start-btn { position: sticky; bottom: 14px; z-index: 5; box-shadow: 0 0 0 5px #23262f, 0 8px 26px #000d; }
+#p1-select .char-btn.locked { order: 1; }
+
+.contract {
+    container-type: inline-size; position: relative; margin: 0 0 15px; padding: 18px 18px 14px; color: #2b2118; text-align: left; border-radius: 4px;
+    background: linear-gradient(#f7efdc, #eaddc1); box-shadow: 0 10px 26px #0009, inset 0 0 0 5px #f7efdc, inset 0 0 0 6px #b69b6a;
+}
+.contract-head { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 14px; align-items: center; }
+.contract-head img { width: 104px; height: 146px; object-fit: contain; filter: drop-shadow(0 5px 6px #0006); }
+.contract small { color: #6b5838; font-size: 12px; }
+.contract h3 { margin: 2px 0 6px; font: 700 clamp(20px, 2.4vw, 26px)/1.1 Georgia, 'Times New Roman', serif; }
+.contract-line { margin: 0 0 8px; font: italic 16px/1.35 Georgia, 'Times New Roman', serif; }
+.contract-stars { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.contract-stars li { margin: 2px 0; color: #5f4f36; }
+.contract-stars b { display: inline-block; width: 21px; color: #8b744b; font-size: 17px; line-height: 1; }
+.contract-stars .met { color: #2b2118; font-weight: 600; }
+.contract-stars .met b { color: #c27a05; }
+.contract-terms { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 14px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #b69b6a; }
+.contract-terms img { width: 100%; border-radius: 3px; }
+.contract-terms p, .contract-note { margin: 3px 0 0; font-size: 13px; line-height: 1.4; }
+.contract-note { margin-top: 10px; color: #5b4a30; }
+.contract-stamp {
+    position: absolute; top: 16px; right: 16px; padding: 1px 11px; color: #c0231c; border: 4px double; border-radius: 6px; opacity: .85;
+    font: 900 clamp(17px, 2.2vw, 24px)/1.3 'Segoe UI', sans-serif; letter-spacing: 3px; text-transform: uppercase; transform: rotate(-11deg); pointer-events: none;
+}
+.contract-stamp.refused { color: #3d3a52; }
+/* On a small card the stamp crosses the photo instead of the name. */
+@container (max-width: 560px) { .contract-stamp { top: 122px; right: auto; left: 12px; font-size: 18px; } }
+.story-ending { margin: 12px 0 18px; }
+.story-ending .contract-line { font-size: 17px; line-height: 1.5; }
+.story-ending .contract-stamp { top: auto; right: 16px; bottom: 20px; left: auto; }
+.story-ending .contract-note { min-height: 40px; padding-right: 215px; }
+.story-crew { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; margin-top: 12px; padding: 12px 0; border: solid #b69b6a; border-width: 1px 0; }
+.story-crew img { width: 44px; height: 58px; object-fit: contain; animation: card-in .3s calc(.8s + var(--order) * .04s) ease-out backwards; }
+.contract-chapter { margin-top: 12px; padding: 11px 13px; color: #f7efdc; background: #2b2118; border-radius: 3px; }
+.contract-chapter p { margin: 4px 0 0; font-size: 13px; line-height: 1.4; }
+.contract.fresh { animation: paper-hit .26s .62s ease-out; }
+.contract.fresh .contract-stamp { animation: stamp-in .3s .45s cubic-bezier(.3, 1.4, .5, 1) backwards; }
+.contract-stars .gained b { animation: star-in .42s calc(.85s + var(--order) * .18s) cubic-bezier(.2, 1.8, .4, 1) backwards; }
+@keyframes stamp-in { from { opacity: 0; transform: rotate(-32deg) scale(3.4); } }
+@keyframes paper-hit { 30% { transform: translate(-3px, 4px) rotate(-.6deg); } 65% { transform: translate(2px, -1px) rotate(.3deg); } }
+@keyframes star-in { from { opacity: 0; transform: rotate(-140deg) scale(3); } }
