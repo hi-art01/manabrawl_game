@@ -365,6 +365,7 @@ class ConfiguredAnimeFighter extends Character {
         this.height = config.height || this.height;
         this.speed = config.speed || 6;
         this.jumpForce = config.jumpForce || this.jumpForce;
+        this.minimumAbilityCooldown = config.minimumAbilityCooldown ?? this.minimumAbilityCooldown;
         this.damageMultiplier = config.damageMultiplier || 1;
         this.spriteFlipped = !!config.spriteFlipped;
         this.ability1Cooldown = 0;
@@ -427,6 +428,8 @@ function defineAnimeClass(config) {
     };
 }
 
+const GOJO_RED_DAMAGE = 30;
+
 class Gojo extends Character {
     constructor(x, y, color) {
         super(x, y, color);
@@ -488,7 +491,7 @@ class Gojo extends Character {
         if (!this.spendMana(35)) return;
         const red = animeShot(game, this, {
             color: '#ef4444',
-            damage: 24,
+            damage: GOJO_RED_DAMAGE,
             type: 'gojo_red',
             width: 54,
             height: 54,
@@ -516,7 +519,7 @@ class Gojo extends Character {
             width: 380,
             height: 380,
             color: 'rgba(168, 85, 247, 0.62)',
-            damage: 58,
+            damage: 72.5,
             type: 'gojo_purple',
             duration: 32,
             knockback: this.facingDirection * 118,
@@ -524,7 +527,7 @@ class Gojo extends Character {
                 target.vy = -18;
             }
         });
-        this.fireRadialUltimate(game, 14, 8, 12, '#c084fc', 'gojo_purple', 26, 42);
+        this.fireRadialUltimate(game, 14, 8, 15, '#c084fc', 'gojo_purple', 26, 42);
     }
 
     useUltimate(game) {
@@ -533,7 +536,7 @@ class Gojo extends Character {
         this.ultimateCharge = 0;
         if (game.showAnnouncement) game.showAnnouncement('Unlimited Void', '#a78bfa');
         const voidHit = {
-            damage: 42,
+            damage: 52.5,
             type: 'unlimited_void',
             onHit: target => {
                 target.manaLockTimer = Math.max(target.manaLockTimer || 0, 2.5);
@@ -1327,7 +1330,7 @@ class Mahoraga extends Character {
             Guardian: [{ type: 'shield_dash', damage: 40 }],
             GravityMage: [{ type: 'gravity_surge', damage: 10 }, { type: 'crushing_fall', damage: 80 }],
             Duelist: [{ type: 'monster', damage: 40 }, { type: 'card_barrage', damage: 25 }],
-            Gojo: [{ type: 'gojo_blue', damage: 0 }, { type: 'gojo_red', damage: 24 }],
+            Gojo: [{ type: 'gojo_blue', damage: 0 }, { type: 'gojo_red', damage: GOJO_RED_DAMAGE }],
             Sukuna: [{ type: 'sukuna_slash', damage: 24 }, { type: 'fuga_arrow', damage: 48 }],
             Killua: [{ type: 'killua_lightning', damage: 22 }, { type: 'killua_yoyo', damage: 32 }],
             Knuckle: [{ type: 'knuckle_punch', damage: 26 }, { type: 'hakoware_marker', damage: 8 }],
@@ -1633,15 +1636,18 @@ var Alibaba = defineAnimeClass({
 
 var Saber = defineAnimeClass({
     className: 'Saber',
-    maxHealth: 110,
-    maxMana: 125,
-    startMana: 65,
-    speed: 6.2,
-    ability1: { kind: 'slash', cost: 8, color: '#93c5fd', damage: 25, type: 'anime_slash', width: 116, height: 88, knockback: 42 },
-    ability2: { kind: 'beam', cost: 36, color: 'rgba(147, 197, 253, 0.65)', damage: 34, type: 'invisible_air', width: 520, height: 30, duration: 12, knockback: 68 },
+    maxHealth: 137.5,
+    maxMana: 156.25,
+    startMana: 81.25,
+    manaRegen: 8.75,
+    speed: 7.75,
+    jumpForce: 27.5,
+    minimumAbilityCooldown: 0.375,
+    ability1: { kind: 'slash', cost: 6, cooldown: 0.2625, color: '#93c5fd', damage: 31.25, type: 'anime_slash', width: 145, height: 110, knockback: 52.5 },
+    ability2: { kind: 'beam', cost: 27, cooldown: 0.4875, color: 'rgba(147, 197, 253, 0.65)', damage: 42.5, type: 'invisible_air', width: 650, height: 37.5, duration: 12, knockback: 85 },
     ultimateName: 'Excalibur',
     ultimateColor: '#facc15',
-    ultimate: { kind: 'beam', color: 'rgba(250, 204, 21, 0.72)', damage: 86, type: 'excalibur_beam', width: 1280, height: 80, duration: 24, knockback: 130 }
+    ultimate: { kind: 'beam', color: 'rgba(250, 204, 21, 0.72)', damage: 107.5, type: 'excalibur_beam', width: 1600, height: 100, duration: 24, knockback: 162.5 }
 });
 
 var Archer = defineAnimeClass({
@@ -1754,15 +1760,16 @@ class Lancer extends Character {
 
 var Gilgamesh = defineAnimeClass({
     className: 'Gilgamesh',
-    maxHealth: 100,
-    maxMana: 170,
-    startMana: 100,
+    maxHealth: 115,
+    maxMana: 190,
+    startMana: 115,
+    manaRegen: 9,
     speed: 5.8,
-    ability1: { kind: 'volley', cost: 22, color: '#facc15', damage: 13, type: 'gate_sword', count: 5, speed: 15, width: 36, height: 12 },
-    ability2: { kind: 'shot', cost: 40, color: '#f59e0b', damage: 24, type: 'enkidu_chain', width: 170, height: 22, speed: 13, aim: true, onHit: target => { target.addSlow('enkidu_chain', 0.65, 1.8); } },
+    ability1: { kind: 'volley', cost: 22, color: '#facc15', damage: 15, type: 'gate_sword', count: 7, speed: 17, width: 36, height: 12 },
+    ability2: { kind: 'shot', cost: 40, color: '#f59e0b', damage: 30, type: 'enkidu_chain', width: 170, height: 22, speed: 15, aim: true, onHit: target => { target.addSlow('enkidu_chain', 0.65, 2.25); } },
     ultimateName: 'Enuma Elish',
     ultimateColor: '#facc15',
-    ultimate: { kind: 'beam', color: 'rgba(250, 204, 21, 0.75)', damage: 90, type: 'ea_beam', width: 1280, height: 96, duration: 26, knockback: 150 }
+    ultimate: { kind: 'beam', color: 'rgba(250, 204, 21, 0.75)', damage: 108, type: 'ea_beam', width: 1280, height: 108, duration: 26, knockback: 150 }
 });
 
 var RiderZero = defineAnimeClass({
@@ -2053,7 +2060,7 @@ window.AnimeCharacterInfo = {
     Aladdin: { passive: 'Passive: Very high mana regen.', a1: 'Rukh Bolt (14)', a2: 'Gravity Magic (45)' },
     Alibaba: { passive: 'Passive: Flame sword pressure.', a1: 'Flame Sword (12)', a2: 'Amon Flame (42)' },
     Escanor: { passive: 'Passive: Heavy sun-powered brawler.', a1: 'Sun Slash (10)', a2: 'Cruel Sun (40)' },
-    Saber: { passive: 'Passive: Durable sword duelist.', a1: 'Sword Slash (8)', a2: 'Invisible Air (36)' },
+    Saber: { passive: 'Passive: Durable sword duelist.', a1: 'Sword Slash (6)', a2: 'Invisible Air (27)' },
     Archer: { passive: 'Passive: Mid-range projectile specialist.', a1: 'Trace Arrow (16)', a2: 'Blade Volley (42)' },
     Lancer: { passive: 'Passive: Must retrieve Gae Bolg after throwing.', a1: 'Spear Thrust / Weak Punch', a2: 'Gae Bolg Throw (34)' },
     Gilgamesh: { passive: 'Passive: Gate of Babylon barrages.', a1: 'Gate Volley (22)', a2: 'Enkidu Chain (40): slows' },
